@@ -1,0 +1,68 @@
+---
+name: rachis-start
+description: Single entry point for starting new work in a Rachis-managed repo (specs/ Living Specs + .ai/wip/ task cards). Assesses the blast radius and triages the request as Small (implement directly, no paperwork) or Large (create a .ai/wip/<task-id>.md card and run requirements analysis). Use when the user starts, begins, or kicks off a feature, bug fix, refactor, or ticket whose scope or design is not already obvious, says "rachis start", or describes new work that has no WIP card yet. Skip it for trivial, fully specified edits (rename a variable, add a log line, wrap a call in try/catch, write a test for a named function) and just do those directly. To continue an existing WIP card, use rachis-next instead.
+---
+
+# rachis-start — Single Entry Point & Triage
+
+**Language:** Reply and write WIP cards and specs in the user's language. Keep headings, frontmatter keys and `stage` values in English (the helper script parses them).
+
+## Helper script
+
+This skill ships `scripts/rachis-tool.mjs` (Node 18+, zero dependencies). Resolve the path **relative to the directory containing this SKILL.md**, not relative to the user's project:
+
+```bash
+node "<skill-dir>/scripts/rachis-tool.mjs" <status|index|diff> --root "<project-root>"
+```
+
+- `<skill-dir>` is the folder this SKILL.md was loaded from. Most CLIs state it when the skill loads (e.g. "Base directory for this skill: …"); use that. Otherwise find it: `find . .claude .agents ~/.claude ~/.agents -path '*rachis-start/scripts/rachis-tool.mjs' 2>/dev/null | head -1`.
+- `<project-root>` is where `specs/` and `.ai/` live (or will live). Usually that's `git rev-parse --show-toplevel`.
+- Output is JSON on stdout. A non-zero exit means: read stderr, report it, and continue without the script if that's reasonable.
+
+## Steps
+
+### 1. Load context (cheap)
+- Run `status` to see the in-flight WIP cards. If the request matches an existing card, say so and suggest `rachis-next` instead of starting a duplicate.
+- Run `index` and read the `specs` list (ids, summaries, scopes). If `exists` is `false`, the project has no Living Specs yet. That is a normal lazy-adoption cold start: don't treat it as an error and don't propose a full-project spec scan.
+- Load at most the 1–2 Living Specs whose `scope` or `summary` match the request.
+
+### 2. Assess the blast radius
+Read the user's request. If needed, skim the directly relevant code (entry points, the modules named in matching specs). Determine:
+- the modules/specs touched,
+- whether the work changes any external contract (API, events, DB schema, public types), invariant or responsibility boundary,
+- whether it needs design decisions or spans more than one sitting/person.
+
+### 3. Propose a triage level, then wait
+State the level, a one-line reason, and how to override it. Then stop and wait for the user's reply before writing any code or files. Triage is the user's call: they know the deadlines, the team context, and how much ceremony they want, none of which the code reveals. If the user already stated the level ("small fix: …", "treat this as large"), take it as given and skip the question. If you disagree strongly, say why in one line, then follow their choice.
+
+| Level | Typical signals |
+| :--- | :--- |
+| **Small** | Hotfix, single-point change, local refactor, copy/config tweak. One module; no contract, data-model or invariant change; obvious design. |
+| **Large** | New capability; crosses modules or specs; changes a data model, public API/event, or invariant; real design choices; multi-session or hand-off likely. |
+
+Example: *"Triage: **Large** — this adds a new export pipeline across `reports` and `storage` and changes the job schema. Reply "small" to override."*
+
+### 4a. Small path
+1. Restate the scope in 1–2 sentences, plus what you will *not* touch.
+2. Implement the change, add or adjust tests, and run the relevant tests.
+3. If the scope grows mid-way (contract/invariant change, second module), stop and offer to escalate to Large.
+4. Finish by suggesting `rachis-sync` (a soft spec-drift check). No WIP card is created.
+
+### 4b. Large path
+1. **Choose a task id**: a short kebab-case slug describing the outcome (`add-export-csv`, `fix-oauth-retry`, ≤ 40 chars). If `.ai/wip/<id>.md` already exists, append `-2`, `-3`, ...
+2. **Create** `.ai/wip/<id>.md` from `references/wip-template.md`:
+   - Fill the frontmatter: `id`, `title`, `stage: 1-requirements`, `related_specs` (the ids from step 1 whose scope covers the impacted code; `[]` if none), and `updated_at` (today, `YYYY-MM-DD`).
+   - Remove the template's HTML comment. Keep the five section headings exactly (English, numbered). Section 1 is `(In Progress)`, the rest are `(Pending)`.
+3. **Run stage 1 using the grill protocol.** If the `rachis-grill` skill is installed you may follow it; otherwise apply this compact version:
+   - Investigate the code and specs before asking; never ask what you can look up.
+   - Ask **at most 2–3** critical questions per round, each with options and your recommended default.
+   - Call out contradictory goals and force a trade-off.
+   - Prioritize data consistency, failure/retry, concurrency, security, migration, and what must never happen.
+   - Stop as soon as the problem, testable acceptance criteria, non-goals, and the relevant edge cases are clear.
+4. **Write section 1** with: Problem, Acceptance criteria, Non-goals, Edge cases & constraints, Open questions. Mark it `(Done)` and update `updated_at`. Leave `stage: 1-requirements` until the user agrees to move on.
+5. **Ask** whether to proceed to stage 2 (Technical Analysis) now. If yes, continue as `rachis-next` would: set `stage: 2-tech`, mark section 2 `(In Progress)`, and do the work. Otherwise tell the user they can resume any time with `rachis-next` (on any branch, in any session, by any teammate, since the card is committed to git).
+
+## Rules
+- Never create a WIP card for Small work.
+- Never scan or document the whole codebase up front. Specs grow only where work happens.
+- The WIP card is a working document: keep it concise, with pointers to files rather than pasted code.
