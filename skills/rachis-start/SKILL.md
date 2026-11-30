@@ -12,7 +12,7 @@ description: Single entry point for starting new work in a Rachis-managed repo (
 This skill ships `scripts/rachis-tool.mjs` (Node 18+, zero dependencies). Resolve the path **relative to the directory containing this SKILL.md**, not relative to the user's project:
 
 ```bash
-node "<skill-dir>/scripts/rachis-tool.mjs" <status|index|diff> --root "<project-root>"
+node "<skill-dir>/scripts/rachis-tool.mjs" <status|index|diff> --root "<project-root>" [--all-refs]
 ```
 
 - `<skill-dir>` is the folder this SKILL.md was loaded from. Most CLIs state it when the skill loads (e.g. "Base directory for this skill: …"); use that. Otherwise find it: `find . .claude .agents ~/.claude ~/.agents -path '*rachis-start/scripts/rachis-tool.mjs' 2>/dev/null | head -1`.
@@ -22,7 +22,7 @@ node "<skill-dir>/scripts/rachis-tool.mjs" <status|index|diff> --root "<project-
 ## Steps
 
 ### 1. Load context (cheap)
-- Run `status` to see the in-flight WIP cards. If the request matches an existing card, say so and suggest `rachis-next` instead of starting a duplicate.
+- Run `status --all-refs` to see the in-flight WIP cards, including `ids_elsewhere` (cards that only exist on other local or remote branches). If the request matches an existing card, say so and suggest `rachis-next` instead of starting a duplicate. If it matches a card on another branch, name the branch so the user can merge or check it out instead.
 - Run `index` and read the `specs` list (ids, summaries, scopes). If `exists` is `false`, the project has no Living Specs yet. That is a normal lazy-adoption cold start: don't treat it as an error and don't propose a full-project spec scan.
 - Load at most the 1–2 Living Specs whose `scope` or `summary` match the request.
 
@@ -49,9 +49,9 @@ Example: *"Triage: **Large** — this adds a new export pipeline across `reports
 4. Finish by suggesting `rachis-sync` (a soft spec-drift check). No WIP card is created.
 
 ### 4b. Large path
-1. **Choose a task id**: a short kebab-case slug describing the outcome (`add-export-csv`, `fix-oauth-retry`, ≤ 40 chars). If `.ai/wip/<id>.md` already exists, append `-2`, `-3`, ...
+1. **Choose a task id**: a short kebab-case slug describing the outcome (`add-export-csv`, `fix-oauth-retry`, ≤ 40 chars). The id is taken if it appears in `tasks` or `ids_elsewhere` from step 1 (a teammate may have the same card on another branch, and the two would collide on merge); then append `-2`, `-3`, ... `ids_elsewhere` only sees fetched refs, so it's worth a `git fetch` first in a shared repo.
 2. **Create** `.ai/wip/<id>.md` from `references/wip-template.md`:
-   - Fill the frontmatter: `id`, `title`, `stage: 1-requirements`, `related_specs` (the ids from step 1 whose scope covers the impacted code; `[]` if none), and `updated_at` (today, `YYYY-MM-DD`).
+   - Fill the frontmatter: `id`, `title`, `stage: 1-requirements`, `state: active`, `branches` (`[<current branch>]`, or `[]` if detached / not in git), `scope: []` (filled in stage 2), `related_specs` (the ids from step 1 whose scope covers the impacted code; `[]` if none), and `updated_at` (today, `YYYY-MM-DD`).
    - Remove the template's HTML comment. Keep the five section headings exactly (English, numbered). Section 1 is `(In Progress)`, the rest are `(Pending)`.
 3. **Run stage 1 using the grill protocol.** If the `rachis-grill` skill is installed you may follow it; otherwise apply this compact version:
    - Investigate the code and specs before asking; never ask what you can look up.

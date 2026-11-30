@@ -1,6 +1,6 @@
 ---
 name: rachis-next
-description: Advances one in-flight Rachis task (.ai/wip/<task-id>.md) to its next stage - requirements, technical analysis, system design, task breakdown, implementation - independent of the current git branch. Lists all WIP cards, lets the user pick one, loads only that card and its related Living Specs, does the stage work, and updates the card after confirmation. Use when the user says "next", "continue", "resume", "what's next on <task>", "move <task> forward", or wants to see in-flight tasks.
+description: Advances one in-flight Rachis task (.ai/wip/<task-id>.md) to its next stage - requirements, technical analysis, system design, task breakdown, implementation - independent of the current git branch. Lists all WIP cards most recent first, proposes the likeliest one (active card on the current branch, else the most recently touched), loads only that card and its related Living Specs, does the stage work, and updates the card after confirmation. Also pauses or resumes a card. Use when the user says "next", "continue", "resume", "what's next on <task>", "move <task> forward", "pause <task>", or wants to see in-flight tasks.
 ---
 
 # rachis-next — Multi-Task Stage Advancer
@@ -22,17 +22,24 @@ node "<skill-dir>/scripts/rachis-tool.mjs" status --root "<project-root>"
 ## Steps
 
 ### 1. List tasks
-Run `status`. Show a compact table: `id | title | stage | tasks_done/tasks_total | updated_at`.
+Run `status`. Tasks come sorted for you: active before paused, then most recent `last_activity` first. Show a compact table in that order: `id | title | stage | tasks_done/tasks_total | last activity`. Mark the `suggested` row (★), cards on `current_branch`, `paused` cards, and `stale` cards (idle more than 14 days).
 - If `count` is 0, say there is nothing in flight and suggest `rachis-start`.
-- If the script prints `warnings` (unknown stage, missing frontmatter), mention them briefly.
+- If the script prints `warnings` (unknown stage/state, missing frontmatter, stale cards), mention them briefly. For a stale card, offer once: pause it, or abandon it with `rachis-finish`.
 
 ### 2. Pick exactly one task
 - The user named one (by id or a fuzzy title) → use it.
-- Exactly one task exists → confirm: *"Advance `add-export-csv` (stage 2-tech)?"*
-- Several exist → ask which one. **Never** infer the task from the branch name alone: tasks are deliberately not bound to branches (at most, mention a branch-name match as a hint).
+- Otherwise, if `suggested` is set → propose it with its reason in one line, under the table, e.g. *"Continue ★ `add-export-csv` (2-tech; on `feat/export`, last touched 2 h ago)? Or name another."* A one-word reply is enough. The reason is either "on the current branch" (`on_current_branch`) or "most recently touched".
+- `suggested` is `null` (every card is paused) → ask which one to resume.
+- The branch only picks the *default*; it never binds a task. Never advance a task the user hasn't confirmed or named.
+
+#### Pausing and resuming
+- "Pause `<task>`" → set `state: paused` and `updated_at`, do no stage work, and stop. Paused cards are listed last and never suggested.
+- Working on a `paused` card (the user picked it) → set `state: active` first.
 
 ### 3. Load minimal context
 Read only `.ai/wip/<id>.md` and the Living Specs listed in its `related_specs` (look up their paths via `specs/index.json`). Read code only as the current stage requires.
+
+If `current_branch` is not yet in the card's `branches` list, append it when you next write the card. This is what makes the card the default pick on this branch next time. (Cards without the `state`/`branches`/`scope` keys are older cards; add the keys when you first write them.)
 
 ### 4. Do the stage work
 `stage` is the stage **currently being worked on**. Each section heading ends with `(Pending)`, `(In Progress)` or `(Done)`.
@@ -43,7 +50,7 @@ Read only `.ai/wip/<id>.md` and the Living Specs listed in its `related_specs` (
 | Stage | Section | Work | Done when |
 | :--- | :--- | :--- | :--- |
 | `1-requirements` | 1. Requirements Analysis | Grill protocol: investigate first, ≤ 2–3 critical questions per round, surface contradictions (use `rachis-grill` if installed). | Problem, testable acceptance criteria, non-goals, and relevant edge cases are explicit. |
-| `2-tech` | 2. Technical Analysis | Read the impacted code. List the impact points (file pointers), the existing patterns to reuse, and the risks (performance, security, migration, compatibility, concurrency). Fix up `related_specs`. | Every acceptance criterion maps to known code areas; the big risks are named. |
+| `2-tech` | 2. Technical Analysis | Read the impacted code. List the impact points (file pointers), the existing patterns to reuse, and the risks (performance, security, migration, compatibility, concurrency). Fix up `related_specs`. Fill the frontmatter `scope` with root-anchored globs covering the impact points (e.g. `["src/reports/**", "src/storage/export.*"]`). `rachis-finish` uses them to separate this task's changes from other tasks on the same branch. | Every acceptance criterion maps to known code areas; the big risks are named; `scope` is filled. |
 | `3-design` | 3. System Design | Data flow; contract changes (API, events, schema, at contract level with file pointers, no pasted code); **Living Spec impact** (which spec ids change and how, or whether a new spec is warranted); test strategy (which invariants and acceptance criteria get which tests). | The user agrees on the design and the spec impact. |
 | `4-tasks` | 4. Task Breakdown | An ordered checklist of atomic steps. Each one is verifiable (names its test or check) and small enough for one commit. Use `- [ ]` items. | The checklist covers every acceptance criterion. |
 | `5-implement` | 5. Implementation Notes | Work through the checklist in order: implement → write/run the tests → tick `- [x]` → note any deviation from the design in section 5. Pause for the user at natural checkpoints. | Every box is ticked and the tests pass → hand off to `rachis-finish`. |
@@ -56,6 +63,7 @@ Read only `.ai/wip/<id>.md` and the Living Specs listed in its `related_specs` (
 
 ## Rules
 - Going back is allowed: if a later stage invalidates an earlier one, reopen that section (`(In Progress)`), set `stage` back, and note why.
+- If implementation touches files outside the card's `scope`, widen `scope` so `rachis-finish` sees them.
 - Keep the card lean: decisions and pointers, no pasted code or full schemas.
 - Durable "why" decisions made during design belong in the Living Spec's `## 4. Key Decisions` at finish time. Flag them in section 5 as "pending sync" so they aren't lost.
 - Never delete the card here. Closing is `rachis-finish`'s job.

@@ -1,6 +1,6 @@
 {
   "name": "rachis",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The lightweight living spine for AI-driven codebases: thin Living Specs, triaged workflow skills, and a zero-dependency drift detector.",
   "private": true,
   "type": "module",

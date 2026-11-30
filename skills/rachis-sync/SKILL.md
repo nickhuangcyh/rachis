@@ -15,7 +15,7 @@ This skill ships `scripts/rachis-tool.mjs` (Node 18+, zero dependencies). Resolv
 
 ```bash
 node "<skill-dir>/scripts/rachis-tool.mjs" index --root "<project-root>"
-node "<skill-dir>/scripts/rachis-tool.mjs" diff  --root "<project-root>" [--base <git-ref>]
+node "<skill-dir>/scripts/rachis-tool.mjs" diff  --root "<project-root>" [--base <git-ref>] [--task <id>]
 ```
 
 - `<skill-dir>` is the folder this SKILL.md was loaded from. Most CLIs state it when the skill loads (e.g. "Base directory for this skill: …"); use that. Otherwise find it: `find . .claude .agents ~/.claude ~/.agents -path '*rachis-sync/scripts/rachis-tool.mjs' 2>/dev/null | head -1`.
@@ -30,6 +30,7 @@ Run `index`. Relay any `warnings` briefly (duplicate ids, missing frontmatter, s
 ### 2. Collect the changes
 Choose the comparison:
 - The user named a base → `diff --base <ref>`.
+- The user wants to check only one WIP task's changes → add `--task <id>`. It limits the result to the card's `scope` globs and lists everything else under `out_of_task_files`.
 - Otherwise run `diff` (working tree + staged + untracked). If `changed_files` is empty but the branch has commits of its own, or the user is preparing a PR, re-run with `--base <default-branch>`.
 - Find the default branch with `git symbolic-ref --short refs/remotes/origin/HEAD` (e.g. `origin/main`). Fall back to `main`, then `master`.
 
