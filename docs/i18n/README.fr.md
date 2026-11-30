@@ -1,4 +1,4 @@
-<!-- i18n-source: README.md @ 9617bab818fb -->
+<!-- i18n-source: README.md @ f4ce3e8838ab -->
 
 # Rachis
 
@@ -15,57 +15,6 @@ Rachis est une petite suite d'**agent skills** (format standard `SKILL.md`, inst
 Il fonctionne avec n'importe quelle CLI de code IA prenant en charge les agent skills : Claude Code, Codex, Gemini CLI, Kiro, et d'autres.
 
 ---
-
-## Le nom
-
-**Rachis** (`/ˈreɪ.kɪs/`, *RAY-kis*) désigne à la fois la **colonne vertébrale** en anatomie et l'**axe central d'une plume**.
-
-- **Comme le rachis d'une plume**, il est fin et léger, et pourtant c'est l'axe porteur qui maintient toute la structure. À comparer avec les documents de spec traditionnels, qui ne font que s'épaissir.
-- **Comme une colonne vertébrale**, il est souple (non lié aux branches, il grandit de façon incrémentale) et il a des nerfs : `git diff` lui permet de sentir quand le code et les specs se désynchronisent.
-
-## Pourquoi encore un workflow de spec ?
-
-| Outil | Approche | Points forts | Ce que Rachis résout |
-| :--- | :--- | :--- | :--- |
-| [`mattpocock/skills`](https://github.com/mattpocock/skills) | Des habitudes d'ingénierie sous forme de skills (par ex. `grill-me`) | Coût d'adoption très faible, à la carte, excellent alignement sur les besoins | Aucune mémoire à long terme au niveau système ; aucune source de vérité architecturale à mesure que le projet grandit |
-| [`github/spec-kit`](https://github.com/github/spec-kit) | Pipeline de spec lourd (`specs/NNN-feature/` + gates stricts) | Processus 0→1 rigoureux avec des étapes de revue explicites | Cérémonial lourd même pour de petits changements ; `1 branch = 1 feature` ; les dossiers de feature s'accumulent et pourrissent une fois livrés |
-| [`Fission-AI/OpenSpec`](https://github.com/Fission-AI/OpenSpec) | Double piste (`specs/` + `changes/` + `changes/archive/`) | Évolution des specs par deltas, adaptée au brownfield | Repose uniquement sur une comparaison sémantique textuelle sans garde-fous déterministes ; les specs ont tendance à gonfler et à s'éloigner du code |
-
-Rachis s'attaque à quatre problèmes concrets :
-
-1. **Fini les dossiers de feature qui pourrissent.** Les tickets sont éphémères ; les capacités du système (domaines et flux) sont durables. Les specs sont organisées par capacité et mises à jour sur place, jamais empilées par date ou par numéro.
-2. **Pas de processus lourd pour les petits changements.** Un point d'entrée unique trie le travail en seulement deux niveaux, `Small` et `Large`.
-3. **Pas lié aux branches git.** Une branche peut porter plusieurs tâches en cours ; faites avancer n'importe laquelle, dans n'importe quel ordre, dans n'importe quelle session.
-4. **Moins de dérive entre spec et code.** Le code et les tests portent la vérité de l'implémentation. Le Markdown se réduit à une *Living Spec* fine comme du papier, maintenue alignée par un script déterministe complété d'une étape de jugement par LLM.
-
-## Fonctionnement : trois couches de vérité
-
-```text
-your-project/
-├── specs/                  # PERMANENT — Living Specs fines comme du papier, créées à la demande
-│   ├── index.json          #   généré par le script, jamais édité à la main
-│   ├── domains/            #   le périmètre de capacités d'un module
-│   │   └── auth.md
-│   └── flows/              #   flux métier transverses aux modules
-│       └── checkout.md
-├── .ai/
-│   └── wip/                # TEMPORAIRE — une carte par tâche Large, commitée pour la passation,
-│       ├── fix-oauth-retry.md   supprimée à la fin
-│       └── add-export-csv.md
-└── src/ & tests/           # DÉTAIL — algorithmes, schémas, types, comportement
-```
-
-| Couche | Emplacement | Contenu | Durée de vie |
-| :--- | :--- | :--- | :--- |
-| **Vérité de détail** | `src/`, `tests/` | Algorithmes, fonctions internes, schémas et types complets | Aussi longtemps que le code |
-| **Living Spec** | `specs/` | Périmètres actuels, invariants, contrats externes, décisions clés (le pourquoi) | Permanente, mise à jour sur place |
-| **Mémoire de travail** | `.ai/wip/<task-id>.md` | Besoins → analyse technique → conception → tâches → notes d'implémentation | Jusqu'à `rachis-finish` |
-
-Choix de conception clés :
-
-- **Adoption progressive.** Aucun scan préalable de tout le projet. Quand vous touchez un module important sans spec, `rachis-sync` vous demande gentiment s'il mérite sa première Living Spec.
-- **Taxonomie plate, index généré.** Il n'y a que `specs/domains/` et `specs/flows/`. Chaque spec déclare des globs `scope` et un `summary` dans son frontmatter. `specs/index.json` est généré, ce qui permet à l'IA de trouver à moindre coût la ou les 1–2 specs pertinentes.
-- **Avertissements souples, pas de blocages.** Quand le code change mais pas sa spec, `rachis-sync` lit le vrai diff et vous dit si la spec a réellement besoin d'une mise à jour. Il ne bloque jamais un commit.
 
 ## Démarrage rapide
 
@@ -85,23 +34,21 @@ Ensuite, dans votre CLI de code IA :
 > rachis start: ajouter l'export CSV à la page du rapport mensuel
 ```
 
-Pas d'étape d'initialisation ni de configuration. `specs/` et `.ai/wip/` apparaissent la première fois qu'on en a besoin.
+Pas d'étape d'initialisation ni de configuration. `specs/` et `.ai/wip/` apparaissent la première fois qu'on en a besoin. Vous ne savez pas si votre changement est Small ou Large ? Pas besoin de trancher : `rachis start` propose un niveau, que vous confirmez ou modifiez.
 
-## Les cinq skills
+## Commandes du quotidien
 
-| Skill | Rôle | Embarque le script ? |
-| :--- | :--- | :---: |
-| **`rachis-grill`** | Interrogateur autonome des besoins et de la conception. Au plus 2–3 questions critiques par tour, examine le code avant de demander, fait ressortir les contradictions, s'arrête dès que tout est clair. | — |
-| **`rachis-start`** | Point d'entrée unique. Évalue le rayon d'impact et propose **Small** (on le fait directement, avec des tests) ou **Large** (création d'une WIP card, analyse des besoins). Vous confirmez ou corrigez. | ✓ |
-| **`rachis-next`** | Liste toutes les WIP cards en cours (indépendamment de la branche), de la plus récente à la plus ancienne, et propose la plus probable : la carte travaillée sur la branche courante, sinon la dernière modifiée. Ne charge que cette carte et ses specs associées, et la fait avancer d'une étape. Peut aussi mettre une carte en pause. | ✓ |
-| **`rachis-sync`** | Régénère l'index, associe les fichiers modifiés aux specs et évalue la dérive à partir du vrai `git diff` : soit « aucun changement de spec nécessaire », soit une proposition de modification minimale. Propose des premières specs pour les modules importants non couverts. | ✓ |
-| **`rachis-finish`** | Vérifie la checklist et les tests, synchronise les specs avec les seuls changements de cette tâche (en déplaçant les décisions durables de la carte vers la spec), supprime la carte et rédige le résumé de commit/PR. Peut aussi abandonner une tâche. | ✓ |
+Parlez simplement à votre agent. Ces phrases déclenchent les skills :
 
-Les tâches Large passent par cinq étapes, chacune consignée dans sa WIP card :
-
-```text
-1-requirements → 2-tech → 3-design → 4-tasks → 5-implement → (rachis-finish)
-```
+| Vous voulez… | Dites |
+| :--- | :--- |
+| Démarrer un nouveau travail | `rachis start: <what you want>` |
+| Reprendre une tâche en cours | `rachis next` (ou `rachis next <task>`) |
+| Mettre une tâche de côté | `pause <task>` |
+| Vérifier si les specs ont dérivé du code | `rachis sync` |
+| Boucler une tâche et préparer la PR | `rachis finish` |
+| Abandonner une tâche que vous ne ferez pas | `rachis finish`, puis indiquez que vous l'abandonnez |
+| Clarifier une idée ou un ticket flou | `grill me: <idea>` |
 
 ## Workflows types
 
@@ -154,6 +101,51 @@ agent  > Les 6 tâches sont terminées, tests au vert. Synchronisation des specs
 
 Chaque carte enregistre les branches sur lesquelles elle a été travaillée et, à partir de l'étape 2, un `scope` de globs de code. `rachis next` n'utilise la liste des branches que pour proposer un choix par défaut (vous confirmez toujours), et `rachis finish` utilise `scope` pour ne synchroniser les specs qu'avec les changements de cette tâche, et non avec tous les changements de la branche. Mettez une carte de côté avec « pause `<task>` », ou abandonnez-la avec `rachis finish`. Les cartes inactives depuis plus de 14 jours sont signalées.
 
+## Fonctionnement : trois couches de vérité
+
+```text
+your-project/
+├── specs/                  # PERMANENT — Living Specs fines comme du papier, créées à la demande
+│   ├── index.json          #   généré par le script, jamais édité à la main
+│   ├── domains/            #   le périmètre de capacités d'un module
+│   │   └── auth.md
+│   └── flows/              #   flux métier transverses aux modules
+│       └── checkout.md
+├── .ai/
+│   └── wip/                # TEMPORAIRE — une carte par tâche Large, commitée pour la passation,
+│       ├── fix-oauth-retry.md   supprimée à la fin
+│       └── add-export-csv.md
+└── src/ & tests/           # DÉTAIL — algorithmes, schémas, types, comportement
+```
+
+| Couche | Emplacement | Contenu | Durée de vie |
+| :--- | :--- | :--- | :--- |
+| **Vérité de détail** | `src/`, `tests/` | Algorithmes, fonctions internes, schémas et types complets | Aussi longtemps que le code |
+| **Living Spec** | `specs/` | Périmètres actuels, invariants, contrats externes, décisions clés (le pourquoi) | Permanente, mise à jour sur place |
+| **Mémoire de travail** | `.ai/wip/<task-id>.md` | Besoins → analyse technique → conception → tâches → notes d'implémentation | Jusqu'à `rachis-finish` |
+
+Choix de conception clés :
+
+- **Adoption progressive.** Aucun scan préalable de tout le projet. Quand vous touchez un module important sans spec, `rachis-sync` vous demande gentiment s'il mérite sa première Living Spec.
+- **Taxonomie plate, index généré.** Il n'y a que `specs/domains/` et `specs/flows/`. Chaque spec déclare des globs `scope` et un `summary` dans son frontmatter. `specs/index.json` est généré, ce qui permet à l'IA de trouver à moindre coût la ou les 1–2 specs pertinentes.
+- **Avertissements souples, pas de blocages.** Quand le code change mais pas sa spec, `rachis-sync` lit le vrai diff et vous dit si la spec a réellement besoin d'une mise à jour. Il ne bloque jamais un commit.
+
+## Les cinq skills
+
+| Skill | Rôle | Embarque le script ? |
+| :--- | :--- | :---: |
+| **`rachis-grill`** | Interrogateur autonome des besoins et de la conception. Au plus 2–3 questions critiques par tour, examine le code avant de demander, fait ressortir les contradictions, s'arrête dès que tout est clair. | — |
+| **`rachis-start`** | Point d'entrée unique. Évalue le rayon d'impact et propose **Small** (on le fait directement, avec des tests) ou **Large** (création d'une WIP card, analyse des besoins). Vous confirmez ou corrigez. | ✓ |
+| **`rachis-next`** | Liste toutes les WIP cards en cours (indépendamment de la branche), de la plus récente à la plus ancienne, et propose la plus probable : la carte travaillée sur la branche courante, sinon la dernière modifiée. Ne charge que cette carte et ses specs associées, et la fait avancer d'une étape. Peut aussi mettre une carte en pause. | ✓ |
+| **`rachis-sync`** | Régénère l'index, associe les fichiers modifiés aux specs et évalue la dérive à partir du vrai `git diff` : soit « aucun changement de spec nécessaire », soit une proposition de modification minimale. Propose des premières specs pour les modules importants non couverts. | ✓ |
+| **`rachis-finish`** | Vérifie la checklist et les tests, synchronise les specs avec les seuls changements de cette tâche (en déplaçant les décisions durables de la carte vers la spec), supprime la carte et rédige le résumé de commit/PR. Peut aussi abandonner une tâche. | ✓ |
+
+Les tâches Large passent par cinq étapes, chacune consignée dans sa WIP card :
+
+```text
+1-requirements → 2-tech → 3-design → 4-tasks → 5-implement → (rachis-finish)
+```
+
 ## La discipline Living Spec
 
 Une Living Spec est **volontairement fine comme du papier**. Les règles, appliquées par `rachis-sync` et `rachis-finish` :
@@ -194,17 +186,41 @@ Les globs `scope` sont **ancrés à la racine du projet** : `src/auth/**` corres
 
 Les titres de section, les clés du frontmatter et les valeurs d'énumération restent en anglais, car le script les lit. Tout le reste est rédigé dans la langue de votre équipe ; les skills répondent dans la langue que vous utilisez.
 
+## Pourquoi encore un workflow de spec ?
+
+| Outil | Approche | Points forts | Ce que Rachis résout |
+| :--- | :--- | :--- | :--- |
+| [`mattpocock/skills`](https://github.com/mattpocock/skills) | Des habitudes d'ingénierie sous forme de skills (par ex. `grill-me`) | Coût d'adoption très faible, à la carte, excellent alignement sur les besoins | Aucune mémoire à long terme au niveau système ; aucune source de vérité architecturale à mesure que le projet grandit |
+| [`github/spec-kit`](https://github.com/github/spec-kit) | Pipeline de spec lourd (`specs/NNN-feature/` + gates stricts) | Processus 0→1 rigoureux avec des étapes de revue explicites | Cérémonial lourd même pour de petits changements ; `1 branch = 1 feature` ; les dossiers de feature s'accumulent et pourrissent une fois livrés |
+| [`Fission-AI/OpenSpec`](https://github.com/Fission-AI/OpenSpec) | Double piste (`specs/` + `changes/` + `changes/archive/`) | Évolution des specs par deltas, adaptée au brownfield | Repose uniquement sur une comparaison sémantique textuelle sans garde-fous déterministes ; les specs ont tendance à gonfler et à s'éloigner du code |
+
+Rachis s'attaque à quatre problèmes concrets :
+
+1. **Fini les dossiers de feature qui pourrissent.** Les tickets sont éphémères ; les capacités du système (domaines et flux) sont durables. Les specs sont organisées par capacité et mises à jour sur place, jamais empilées par date ou par numéro.
+2. **Pas de processus lourd pour les petits changements.** Un point d'entrée unique trie le travail en seulement deux niveaux, `Small` et `Large`.
+3. **Pas lié aux branches git.** Une branche peut porter plusieurs tâches en cours ; faites avancer n'importe laquelle, dans n'importe quel ordre, dans n'importe quelle session.
+4. **Moins de dérive entre spec et code.** Le code et les tests portent la vérité de l'implémentation. Le Markdown se réduit à une *Living Spec* fine comme du papier, maintenue alignée par un script déterministe complété d'une étape de jugement par LLM.
+
+## Compromis (assumés)
+
+- **La discipline plutôt que la contrainte.** La détection de dérive est un avertissement souple, pas un gate de CI. Rester synchronisé suppose de lancer `rachis-sync` / `rachis-finish` avant les PR. Un mode gate de CI optionnel pourrait arriver plus tard.
+- **Association au niveau des chemins.** `scope` utilise des globs de chemins de fichiers, pas d'analyse d'AST : cela fonctionne avec n'importe quel langage et ne nécessite aucune dépendance, mais ne permet pas à lui seul de distinguer un refactoring d'un changement de comportement. Ce jugement est laissé au LLM qui lit le vrai `git diff` dans `rachis-sync`.
+- **Fin par conception.** Rachis ne générera pas de documentation exhaustive. Si vous avez besoin de références d'API complètes, générez-les à partir du code.
+
 ## Le script : `rachis-tool.mjs`
 
 Les skills l'appellent pour vous, mais vous pouvez aussi l'exécuter directement. Il nécessite Node 18+, est en ESM et n'a aucune dépendance. La sortie est toujours du JSON sur stdout ; les erreurs vont sur stderr avec un code de sortie non nul.
 
 ```bash
-node rachis-tool.mjs index  [--root <dir>]                 # regenerate specs/index.json
+node rachis-tool.mjs index  [--root <dir>]                              # regenerate specs/index.json
 node rachis-tool.mjs diff   [--root <dir>] [--base <ref>] [--task <id>]  # map changes → specs
 node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```
 
 **`diff`** combine les changements de l'arbre de travail, indexés (staged) et non suivis, plus `<ref>...HEAD` lorsque `--base` est fourni. Il gère les dépôts neufs sans commit, les renommages (les deux chemins comptent), les noms de fichiers non ASCII, et un `--root` pointant vers un package au sein d'un monorepo. Il évalue toujours par rapport à un index en mémoire tout frais et signale `index_stale` si le fichier sur disque est obsolète. Avec `--task <id>`, seuls les changements correspondant aux globs `scope` de cette WIP card sont mappés ; les autres sont listés dans `out_of_task_files`.
+
+<details>
+<summary>Exemple de sortie</summary>
 
 ```json
 {
@@ -224,7 +240,12 @@ node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list 
 }
 ```
 
+</details>
+
 **`status`** lit le frontmatter de `.ai/wip/*.md` et compte les cases à cocher sous `## 4. Task Breakdown`. Les cartes sont triées actives d'abord, puis par `last_activity` (date du fichier si la carte a des changements non commités, sinon date de son dernier commit). `suggested` est la carte active sur la branche courante, sinon la carte active la plus récente. `--all-refs` ajoute `ids_elsewhere` : les ids de cartes qui n'existent que sur d'autres branches locales ou distantes.
+
+<details>
+<summary>Exemple de sortie</summary>
 
 ```json
 {
@@ -253,38 +274,20 @@ node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list 
 }
 ```
 
+</details>
+
 **`index`** écrit `specs/index.json` trié par `id`, sans horodatage, et ne le réécrit que si le contenu change. Les membres de l'équipe qui l'exécutent ne produisent jamais de diffs parasites.
 
-## Compromis (assumés)
+## Le nom
 
-- **La discipline plutôt que la contrainte.** La détection de dérive est un avertissement souple, pas un gate de CI. Rester synchronisé suppose de lancer `rachis-sync` / `rachis-finish` avant les PR. Un mode gate de CI optionnel pourrait arriver plus tard.
-- **Association au niveau des chemins.** `scope` utilise des globs de chemins de fichiers, pas d'analyse d'AST : cela fonctionne avec n'importe quel langage et ne nécessite aucune dépendance, mais ne permet pas à lui seul de distinguer un refactoring d'un changement de comportement. Ce jugement est laissé au LLM qui lit le vrai `git diff` dans `rachis-sync`.
-- **Fin par conception.** Rachis ne générera pas de documentation exhaustive. Si vous avez besoin de références d'API complètes, générez-les à partir du code.
+**Rachis** (`/ˈreɪ.kɪs/`, *RAY-kis*) désigne à la fois la **colonne vertébrale** en anatomie et l'**axe central d'une plume**.
 
-## Organisation du dépôt et développement
-
-```text
-rachis/
-├── src/rachis-tool.mjs          # source de vérité unique du script
-├── templates/                   # source de vérité unique des templates
-├── scripts/sync-dist.mjs        # copie le script et les templates dans chaque skill
-├── scripts/check-i18n.mjs       # garde les README traduits structurellement synchronisés
-├── tests/                       # suites node:test (vrais dépôts git temporaires)
-├── docs/i18n/                   # README traduits
-└── skills/rachis-*/             # skills autonomes (SKILL.md, scripts/, references/)
-```
-
-Chaque skill doit fonctionner lorsqu'il est installé seul : le script et les templates sont donc **copiés** dans chaque skill qui en a besoin, plutôt que référencés d'un skill à l'autre. Ne modifiez que `src/` et `templates/`, puis :
-
-```bash
-npm run sync         # copy into skills/*/scripts and skills/*/references
-npm test             # full suite, including a byte-for-byte check that every copy matches its source
-npm run i18n:check   # translated READMEs match the English structure; warns if one is outdated
-```
+- **Comme le rachis d'une plume**, il est fin et léger, et pourtant c'est l'axe porteur qui maintient toute la structure. À comparer avec les documents de spec traditionnels, qui ne font que s'épaissir.
+- **Comme une colonne vertébrale**, il est souple (non lié aux branches, il grandit de façon incrémentale) et il a des nerfs : `git diff` lui permet de sentir quand le code et les specs se désynchronisent.
 
 ## Contribuer
 
-Les contributions sont les bienvenues, y compris de nouvelles traductions. Merci de lire [CONTRIBUTING.md](../../CONTRIBUTING.md) et notre [Code de conduite](../../CODE_OF_CONDUCT.md). Pour signaler une vulnérabilité, consultez [SECURITY.md](../../SECURITY.md). Les notes de version se trouvent dans [CHANGELOG.md](../../CHANGELOG.md).
+Les contributions sont les bienvenues, y compris de nouvelles traductions. Merci de lire [CONTRIBUTING.md](../../CONTRIBUTING.md) et notre [Code de conduite](../../CODE_OF_CONDUCT.md). La mise en place de l'environnement de développement, les tests et l'organisation du dépôt y sont également décrits. Pour signaler une vulnérabilité, consultez [SECURITY.md](../../SECURITY.md). Les notes de version se trouvent dans [CHANGELOG.md](../../CHANGELOG.md).
 
 ## Licence
 
