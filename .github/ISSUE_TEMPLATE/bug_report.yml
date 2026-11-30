@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in a skill or in rachis-tool.mjs doesn't work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Security problems should be reported privately instead; see SECURITY.md.
+        Issues in any language are welcome; English helps more people find them.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - rachis-tool.mjs (index / diff / status)
+        - rachis-start
+        - rachis-next
+        - rachis-sync
+        - rachis-finish
+        - rachis-grill
+        - Templates / docs
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead. Include JSON output or error messages if any.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: A minimal repo layout, spec frontmatter or command sequence that reproduces it.
+      placeholder: |
+        1. specs/domains/auth.md with scope "src/auth/**"
+        2. edit src/auth/login.ts
+        3. node rachis-tool.mjs diff --base main
+  - type: input
+    id: agent
+    attributes:
+      label: AI coding CLI and version
+      placeholder: e.g. Claude Code 2.x, Codex CLI, Gemini CLI, Kiro
+  - type: input
+    id: env
+    attributes:
+      label: OS / Node.js / git versions
+      placeholder: e.g. macOS 15, Node 22.11, git 2.47

@@ -1,0 +1,31 @@
+{
+  "name": "rachis",
+  "version": "0.1.0",
+  "description": "The lightweight living spine for AI-driven codebases: thin Living Specs, triaged workflow skills, and a zero-dependency drift detector.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nickhuangcyh/rachis.git"
+  },
+  "keywords": [
+    "agent-skills",
+    "ai-coding",
+    "spec-driven-development",
+    "living-spec",
+    "claude-code",
+    "codex",
+    "gemini-cli",
+    "kiro"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "sync": "node scripts/sync-dist.mjs",
+    "sync:check": "node scripts/sync-dist.mjs --check",
+    "test": "node --test tests/rachis-tool.test.mjs tests/check-i18n.test.mjs",
+    "i18n:check": "node scripts/check-i18n.mjs"
+  }
+}
