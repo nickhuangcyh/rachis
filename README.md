@@ -1,5 +1,9 @@
 # Rachis
 
+[![CI](https://github.com/nickhuangcyh/rachis/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nickhuangcyh/rachis/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![Node.js 18+](https://img.shields.io/badge/node-%3E%3D18-brightgreen)
+
+**English** · [繁體中文](docs/i18n/README.zh-TW.md) · [简体中文](docs/i18n/README.zh-CN.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md) · [Português (BR)](docs/i18n/README.pt-BR.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md)
+
 > **Rachis** — *The lightweight living spine for AI-driven codebases.*
 >
 > A feather flies not because it is heavy, but because of its rachis. Keep your specs paper-thin, let code and tests hold the truth, and ship without spec drift.
@@ -248,16 +252,23 @@ rachis/
 ├── src/rachis-tool.mjs          # single source of truth for the script
 ├── templates/                   # single source of truth for the templates
 ├── scripts/sync-dist.mjs        # copies script + templates into each skill
-├── tests/rachis-tool.test.mjs   # node:test suite (real temp git repos)
+├── scripts/check-i18n.mjs       # keeps translated READMEs structurally in sync
+├── tests/                       # node:test suites (real temp git repos)
+├── docs/i18n/                   # translated READMEs
 └── skills/rachis-*/             # self-contained skills (SKILL.md, scripts/, references/)
 ```
 
 Each skill must work when installed alone, so the script and templates are **copied** into every skill that needs them, rather than referenced across skills. Edit only `src/` and `templates/`, then:
 
 ```bash
-npm run sync   # copy into skills/*/scripts and skills/*/references
-npm test       # full suite, including a byte-for-byte check that every copy matches its source
+npm run sync         # copy into skills/*/scripts and skills/*/references
+npm test             # full suite, including a byte-for-byte check that every copy matches its source
+npm run i18n:check   # translated READMEs match the English structure; warns if one is outdated
 ```
+
+## Contributing
+
+Contributions are welcome, including new translations. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md). To report a vulnerability, see [SECURITY.md](SECURITY.md). Release notes live in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

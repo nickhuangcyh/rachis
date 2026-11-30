@@ -25,6 +25,7 @@
   "scripts": {
     "sync": "node scripts/sync-dist.mjs",
     "sync:check": "node scripts/sync-dist.mjs --check",
-    "test": "node --test tests/rachis-tool.test.mjs"
+    "test": "node --test tests/rachis-tool.test.mjs tests/check-i18n.test.mjs",
+    "i18n:check": "node scripts/check-i18n.mjs"
   }
 }

@@ -1,0 +1,28 @@
+name: CI
+
+# Runs only on pushes to main (by design). Pull requests are not tested automatically,
+# so run `npm test`, `npm run sync:check` and `npm run i18n:check` locally before opening one.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }} · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [18, 20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+      - run: npm run sync:check
+      - run: npm run i18n:check
