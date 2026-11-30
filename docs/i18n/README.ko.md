@@ -1,4 +1,4 @@
-<!-- i18n-source: README.md @ c9f33f0ca76c -->
+<!-- i18n-source: README.md @ 9617bab818fb -->
 
 # Rachis
 
@@ -93,9 +93,9 @@ npx skills add nickhuangcyh/rachis --skill rachis-sync
 | :--- | :--- | :---: |
 | **`rachis-grill`** | 독립적으로 쓰는 요구사항/설계 심문관. 라운드당 핵심 질문은 최대 2~3개, 질문 전에 코드를 먼저 조사하고, 모순을 드러내며, 명확해지는 즉시 멈춥니다. | — |
 | **`rachis-start`** | 단일 진입점. 영향 범위를 평가해 **Small**(테스트와 함께 바로 처리) 또는 **Large**(WIP 카드를 만들고 요구사항 분석 진행)를 제안합니다. 확정하거나 뒤집는 것은 사용자의 몫입니다. | ✓ |
-| **`rachis-next`** | 진행 중인 모든 WIP 카드를 (브랜치와 무관하게) 나열하고, 하나를 고르게 한 뒤, 해당 카드와 관련 spec만 불러와 한 단계 진행합니다. | ✓ |
+| **`rachis-next`** | 진행 중인 모든 WIP 카드를 (브랜치와 무관하게) 최근 순으로 나열하고, 가장 유력한 카드를 제안합니다. 현재 브랜치에서 작업하던 카드, 없으면 가장 최근에 건드린 카드입니다. 해당 카드와 관련 spec만 불러와 한 단계 진행합니다. 카드를 일시 중지할 수도 있습니다. | ✓ |
 | **`rachis-sync`** | 인덱스를 재생성하고, 변경된 파일을 spec에 매핑하며, 실제 `git diff`를 바탕으로 드리프트를 판단합니다. 결과는 "spec 변경 불필요" 또는 최소한의 수정 제안입니다. spec이 없는 중요한 모듈에는 첫 spec을 제안합니다. | ✓ |
-| **`rachis-finish`** | 체크리스트와 테스트를 검증하고, spec을 동기화하며(오래 유지할 결정을 카드에서 spec으로 옮김), 카드를 삭제하고, commit/PR 요약 초안을 작성합니다. | ✓ |
+| **`rachis-finish`** | 체크리스트와 테스트를 검증하고, 이 작업의 변경분만을 기준으로 spec을 동기화하며(오래 유지할 결정을 카드에서 spec으로 옮김), 카드를 삭제하고, commit/PR 요약 초안을 작성합니다. 작업을 포기할 수도 있습니다. | ✓ |
 
 Large 작업은 다섯 단계를 거치며, 각 단계는 WIP 카드에 기록됩니다.
 
@@ -135,8 +135,9 @@ agent  > .ai/wip/add-export-csv.md를 생성했습니다(단계 1-requirements).
   — 다음 날, 어쩌면 팀원이, 어쩌면 다른 브랜치에서 —
 
 you    > rachis next
-agent  > 진행 중: add-export-csv (2-tech, 0/0), fix-oauth-retry (5-implement, 3/5). 어느 것을 할까요?
-you    > export
+agent  > 진행 중: ★ add-export-csv (2-tech, 0/0), fix-oauth-retry (5-implement, 3/5).
+         add-export-csv를 계속할까요 (이 브랜치, 어제 작업)? 아니면 다른 것을 지정하세요.
+you    > yes
 agent  > (코드를 분석하고, 영향 지점과 위험 요소를 기록) … 3-design으로 진행할까요?
   …
 you    > rachis finish
@@ -150,6 +151,8 @@ agent  > 작업 6개 모두 완료, 테스트 통과. origin/main 기준 spec �
 ### 한 브랜치에서 여러 작업
 
 `.ai/wip/`에는 작업마다 파일이 하나씩 있으므로, `rachis next`를 실행해 아무 작업이나 고를 수 있습니다. 한 브랜치에 기능과 관련 수정을 함께 담을 수 있고, 작업이 시작된 브랜치보다 오래 살아남을 수도 있습니다. 카드가 커밋되기 때문에 인수인계는 `git pull` 한 번이면 되고, PR 리뷰어는 코드 바로 옆에서 설계 맥락을 읽을 수 있습니다.
+
+각 카드에는 작업했던 브랜치가 기록되고, 2단계부터는 코드 glob으로 된 `scope`도 기록됩니다. `rachis next`는 브랜치 목록을 기본값을 제안하는 데만 쓰고(확정은 여전히 사용자가 합니다), `rachis finish`는 `scope`를 사용해 브랜치의 모든 변경이 아니라 이 작업의 변경분에 대해서만 spec을 동기화합니다. 카드는 "pause `<task>`"로 보류하거나 `rachis finish`로 폐기할 수 있습니다. 14일 넘게 방치된 카드는 표시됩니다.
 
 ## Living Spec 원칙
 
@@ -197,15 +200,16 @@ skill이 대신 호출해 주지만, 직접 실행할 수도 있습니다. Node 
 
 ```bash
 node rachis-tool.mjs index  [--root <dir>]                 # regenerate specs/index.json
-node rachis-tool.mjs diff   [--root <dir>] [--base <ref>]  # map changes → specs
-node rachis-tool.mjs status [--root <dir>]                 # list WIP cards
+node rachis-tool.mjs diff   [--root <dir>] [--base <ref>] [--task <id>]  # map changes → specs
+node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```
 
-**`diff`**는 워킹 트리, 스테이징된 변경, 추적되지 않은 변경을 합치고, `--base`가 주어지면 `<ref>...HEAD`도 포함합니다. 커밋이 없는 새 저장소, 이름 변경(두 경로 모두 집계), ASCII가 아닌 파일 이름, monorepo 안의 패키지를 가리키는 `--root`도 처리합니다. 항상 메모리에서 새로 만든 인덱스를 기준으로 평가하며, 디스크의 파일이 오래되었으면 `index_stale`을 보고합니다.
+**`diff`**는 워킹 트리, 스테이징된 변경, 추적되지 않은 변경을 합치고, `--base`가 주어지면 `<ref>...HEAD`도 포함합니다. 커밋이 없는 새 저장소, 이름 변경(두 경로 모두 집계), ASCII가 아닌 파일 이름, monorepo 안의 패키지를 가리키는 `--root`도 처리합니다. 항상 메모리에서 새로 만든 인덱스를 기준으로 평가하며, 디스크의 파일이 오래되었으면 `index_stale`을 보고합니다. `--task <id>`를 주면 해당 WIP 카드의 `scope` glob에 맞는 변경만 매핑되고, 나머지는 `out_of_task_files`에 나열됩니다.
 
 ```json
 {
   "base": "main",
+  "task": null,
   "has_commits": true,
   "specs_exist": true,
   "index_stale": false,
@@ -215,22 +219,32 @@ node rachis-tool.mjs status [--root <dir>]                 # list WIP cards
   ],
   "synced_specs": [],
   "uncovered_files": ["src/utils/date.ts"],
-  "changed_specs": []
+  "changed_specs": [],
+  "out_of_task_files": []
 }
 ```
 
-**`status`**는 `.ai/wip/*.md`의 frontmatter를 읽고 `## 4. Task Breakdown` 아래의 체크박스를 셉니다.
+**`status`**는 `.ai/wip/*.md`의 frontmatter를 읽고 `## 4. Task Breakdown` 아래의 체크박스를 셉니다. 카드는 활성 카드가 먼저 오고, 그다음 `last_activity`(카드에 커밋되지 않은 변경이 있으면 파일 시간, 없으면 마지막 커밋 시간) 순으로 정렬됩니다. `suggested`는 현재 브랜치의 활성 카드이며, 없으면 가장 최근의 활성 카드입니다. `--all-refs`를 주면 `ids_elsewhere`가 추가됩니다. 다른 로컬 또는 원격 브랜치에만 있는 카드 id 목록입니다.
 
 ```json
 {
   "count": 1,
+  "current_branch": "feat/export",
+  "suggested": "add-export-csv",
   "tasks": [
     {
       "id": "add-export-csv",
       "title": "Export report as CSV",
       "stage": "5-implement",
+      "state": "active",
       "related_specs": ["reports"],
+      "branches": ["feat/export"],
+      "scope": ["src/reports/**", "src/storage/export.*"],
       "updated_at": "2026-11-30",
+      "last_activity": "2026-11-30T09:12:44.000Z",
+      "idle_days": 0,
+      "stale": false,
+      "on_current_branch": true,
       "path": ".ai/wip/add-export-csv.md",
       "tasks_done": 4,
       "tasks_total": 6

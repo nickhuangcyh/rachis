@@ -72,6 +72,12 @@ function spec(id, scope, extra = '') {
   return `---\nid: ${id}\ntype: domain\nsummary: "${id} summary"\nscope:\n${scopeYaml}\n${extra}---\n\n# ${id}\n`;
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+
+function card(id, extra = '') {
+  return `---\nid: ${id}\ntitle: "${id}"\nstage: 2-tech\n${extra}updated_at: "2026-11-30"\n---\n`;
+}
+
 function runCli(args, cwd = REPO_ROOT) {
   return spawnSync(process.execPath, [TOOL, ...args], { cwd, encoding: 'utf8', env: GIT_ENV });
 }
@@ -429,6 +435,36 @@ describe('diff', () => {
     const root = tmpDir();
     assert.throws(() => runDiff({ root }), /not a git work tree/);
   });
+
+  test('--task limits the diff to the card scope and reports the rest', () => {
+    const root = seededRepo();
+    write(root, '.ai/wip/fix-login.md', card('fix-login', 'scope: ["src/auth/**"]\n'));
+    write(root, 'src/auth/login.ts', 'changed\n');
+    write(root, 'src/cart/cart.ts', 'changed\n');
+    write(root, 'src/utils/date.ts', 'changed\n');
+
+    const out = runDiff({ root, task: 'fix-login' });
+    assert.equal(out.task, 'fix-login');
+    assert.deepEqual(out.drift_candidates.map((d) => d.id), ['auth']);
+    assert.deepEqual(out.uncovered_files, []);
+    assert.deepEqual(out.out_of_task_files, ['src/cart/cart.ts', 'src/utils/date.ts']);
+    assert.equal(out.warnings, undefined);
+
+    const plain = runDiff({ root });
+    assert.equal(plain.task, null);
+    assert.deepEqual(plain.out_of_task_files, []);
+    assert.deepEqual(plain.drift_candidates.map((d) => d.id), ['auth', 'checkout']);
+  });
+
+  test('--task with an empty scope covers everything and warns; unknown task throws', () => {
+    const root = seededRepo();
+    write(root, '.ai/wip/no-scope.md', card('no-scope'));
+    write(root, 'src/cart/cart.ts', 'changed\n');
+    const out = runDiff({ root, task: 'no-scope' });
+    assert.deepEqual(out.drift_candidates.map((d) => d.id), ['checkout']);
+    assert.ok(out.warnings[0].includes('has no scope'));
+    assert.throws(() => runDiff({ root, task: 'missing' }), /unknown task: missing/);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -437,10 +473,10 @@ describe('diff', () => {
 
 describe('status', () => {
   test('returns an empty list when .ai/wip is missing', () => {
-    assert.deepEqual(runStatus({ root: tmpDir() }), { count: 0, tasks: [] });
+    assert.deepEqual(runStatus({ root: tmpDir() }), { count: 0, current_branch: null, suggested: null, tasks: [] });
   });
 
-  test('lists cards sorted by id with task counts from section 4 only', () => {
+  test('lists cards most recent first with task counts from section 4 only', () => {
     const root = tmpDir();
     write(
       root,
@@ -477,22 +513,37 @@ describe('status', () => {
     );
     write(root, '.ai/wip/notes.txt', 'ignored');
 
-    const out = runStatus({ root });
+    // Outside git, last activity is the file mtime: make fix-oauth-retry the most recent.
+    const now = Date.now();
+    fs.utimesSync(path.join(root, '.ai/wip/add-export-csv.md'), (now - 2 * DAY) / 1000, (now - 2 * DAY) / 1000);
+    fs.utimesSync(path.join(root, '.ai/wip/fix-oauth-retry.md'), (now - DAY) / 1000, (now - DAY) / 1000);
+
+    const out = runStatus({ root, now });
     assert.equal(out.count, 2);
-    assert.deepEqual(out.tasks.map((t) => t.id), ['add-export-csv', 'fix-oauth-retry']);
-    assert.deepEqual(out.tasks[0], {
+    assert.equal(out.current_branch, null);
+    assert.equal(out.suggested, 'fix-oauth-retry');
+    assert.deepEqual(out.tasks.map((t) => t.id), ['fix-oauth-retry', 'add-export-csv']);
+    const { last_activity: lastActivity, ...rest } = out.tasks[1];
+    assert.match(lastActivity, /^\d{4}-\d{2}-\d{2}T/);
+    assert.deepEqual(rest, {
       id: 'add-export-csv',
       title: 'Export CSV',
       stage: '1-requirements',
+      state: 'active',
       related_specs: ['reports', 'export'],
+      branches: [],
+      scope: [],
       updated_at: '2026-11-29',
+      idle_days: 2,
+      stale: false,
+      on_current_branch: false,
       path: '.ai/wip/add-export-csv.md',
       tasks_done: 0,
       tasks_total: 0,
     });
-    assert.equal(out.tasks[1].title, '修正 OAuth 重試');
-    assert.equal(out.tasks[1].tasks_done, 3);
-    assert.equal(out.tasks[1].tasks_total, 5);
+    assert.equal(out.tasks[0].title, '修正 OAuth 重試');
+    assert.equal(out.tasks[0].tasks_done, 3);
+    assert.equal(out.tasks[0].tasks_total, 5);
     assert.equal(out.warnings, undefined);
   });
 
@@ -505,6 +556,69 @@ describe('status', () => {
     assert.equal(quick.tasks_total, 1);
     assert.ok(out.warnings.some((w) => w.includes('quick-note.md')));
     assert.ok(out.warnings.some((w) => w.includes('unknown stage "9-done"')));
+  });
+
+  test('suggests the active card on the current branch over a more recent one', () => {
+    const root = initRepo();
+    write(root, 'README.md', '# app\n');
+    write(root, '.ai/wip/on-main.md', card('on-main', 'branches: [main]\n'));
+    write(root, '.ai/wip/paused-main.md', card('paused-main', 'state: paused\nbranches: [main]\n'));
+    commitAll(root, 'cards');
+    // A newer, uncommitted card on another branch is listed first but not suggested.
+    write(root, '.ai/wip/elsewhere.md', card('elsewhere', 'branches: [feat/x]\n'));
+
+    const out = runStatus({ root });
+    assert.equal(out.current_branch, 'main');
+    assert.equal(out.suggested, 'on-main');
+    assert.deepEqual(out.tasks.map((t) => t.id), ['elsewhere', 'on-main', 'paused-main']);
+    assert.equal(out.tasks[1].on_current_branch, true);
+    assert.equal(out.tasks[2].state, 'paused');
+  });
+
+  test('falls back to the most recent active card and never suggests paused ones', () => {
+    const root = initRepo();
+    write(root, '.ai/wip/a.md', card('a', 'state: paused\n'));
+    commitAll(root, 'a');
+    assert.equal(runStatus({ root }).suggested, null);
+    write(root, '.ai/wip/b.md', card('b'));
+    assert.equal(runStatus({ root }).suggested, 'b');
+  });
+
+  test('uses the last commit time of a clean card and flags stale cards', () => {
+    const root = initRepo();
+    write(root, '.ai/wip/old.md', card('old'));
+    git(root, 'add', '-A');
+    execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'old'], {
+      cwd: root,
+      env: { ...GIT_ENV, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z', GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z' },
+    });
+    const out = runStatus({ root, now: Date.parse('2026-02-01T00:00:00Z') });
+    assert.equal(out.tasks[0].last_activity, '2026-01-01T00:00:00.000Z');
+    assert.equal(out.tasks[0].idle_days, 31);
+    assert.equal(out.tasks[0].stale, true);
+    assert.ok(out.warnings.some((w) => w.includes('no activity for 31 days')));
+  });
+
+  test('warns on an unknown state', () => {
+    const root = tmpDir();
+    write(root, '.ai/wip/x.md', card('x', 'state: done\n'));
+    assert.ok(runStatus({ root }).warnings.some((w) => w.includes('unknown state "done"')));
+  });
+
+  test('--all-refs reports card ids that only exist on other branches', () => {
+    const root = initRepo();
+    write(root, 'README.md', '# app\n');
+    write(root, '.ai/wip/shared.md', card('shared'));
+    commitAll(root, 'base');
+    git(root, 'checkout', '-q', '-b', 'feat/other');
+    write(root, '.ai/wip/add-export-csv.md', card('add-export-csv'));
+    commitAll(root, 'other');
+    git(root, 'checkout', '-q', 'main');
+
+    const out = runStatus({ root, allRefs: true });
+    assert.deepEqual(out.tasks.map((t) => t.id), ['shared']);
+    assert.deepEqual(out.ids_elsewhere, [{ id: 'add-export-csv', refs: ['feat/other'] }]);
+    assert.equal(runStatus({ root }).ids_elsewhere, undefined);
   });
 
   test('countTasks matches a localized heading only by "## 4." prefix', () => {
@@ -532,7 +646,9 @@ describe('CLI', () => {
 
     const status = runCli(['status'], root);
     assert.equal(status.status, 0, status.stderr);
-    assert.deepEqual(JSON.parse(status.stdout), { count: 0, tasks: [] });
+    const st = JSON.parse(status.stdout);
+    assert.equal(st.count, 0);
+    assert.deepEqual(st.tasks, []);
   });
 
   test('errors go to stderr with a non-zero exit code', () => {
@@ -569,8 +685,12 @@ describe('CLI', () => {
       command: 'diff',
       root: '/x',
       base: 'origin/main',
+      task: null,
+      allRefs: false,
       help: false,
     });
+    assert.deepEqual(parseArgs(['diff', '--task=add-x']).task, 'add-x');
+    assert.equal(parseArgs(['status', '--all-refs']).allRefs, true);
   });
 });
 

@@ -1,6 +1,6 @@
 ---
 name: rachis-finish
-description: Closes a Rachis task. Verifies the WIP card's task checklist and the tests, syncs the Living Specs against the branch's changes (moving durable decisions from the card into specs), regenerates specs/index.json, deletes .ai/wip/<task-id>.md, and outputs a closing summary with a suggested commit message and PR description. Use when the user says a task is done, wants to wrap up, close, or finish a task, prepare a PR for it, or says "rachis finish".
+description: Closes a Rachis task. Verifies the WIP card's task checklist and the tests, syncs the Living Specs against this task's changes on the branch (moving durable decisions from the card into specs), regenerates specs/index.json, deletes .ai/wip/<task-id>.md, and outputs a closing summary with a suggested commit message and PR description. Also abandons a task that won't be done. Use when the user says a task is done, wants to wrap up, close, finish, drop or abandon a task, prepare a PR for it, or says "rachis finish".
 ---
 
 # rachis-finish — Close Out & Clean Up
@@ -12,7 +12,7 @@ description: Closes a Rachis task. Verifies the WIP card's task checklist and th
 This skill ships `scripts/rachis-tool.mjs` (Node 18+, zero dependencies). Resolve the path **relative to the directory containing this SKILL.md**, not relative to the user's project:
 
 ```bash
-node "<skill-dir>/scripts/rachis-tool.mjs" <status|index|diff> --root "<project-root>" [--base <git-ref>]
+node "<skill-dir>/scripts/rachis-tool.mjs" <status|index|diff> --root "<project-root>" [--base <git-ref>] [--task <id>]
 ```
 
 - `<skill-dir>` is the folder this SKILL.md was loaded from. Most CLIs state it when the skill loads (e.g. "Base directory for this skill: …"); use that. Otherwise find it: `find . .claude .agents ~/.claude ~/.agents -path '*rachis-finish/scripts/rachis-tool.mjs' 2>/dev/null | head -1`.
@@ -22,7 +22,9 @@ node "<skill-dir>/scripts/rachis-tool.mjs" <status|index|diff> --root "<project-
 ## Steps
 
 ### 1. Lock the task
-Run `status`. Use the task the user named. If there's only one, confirm it. If there are several, ask which. If there are none (a Small change), skip to step 3 and close out with only the spec sync and the summary.
+Run `status`. Use the task the user named. Otherwise propose `suggested` (the active card on the current branch, else the most recently touched one) and wait for confirmation; if there are several, show the list. If there are none (a Small change), skip to step 3 and close out with only the spec sync and the summary.
+
+If the user wants to **drop / abandon** the task rather than finish it, follow "Abandoning a task" below instead of steps 2–5.
 
 ### 2. Verify completion
 - Read `.ai/wip/<id>.md`. Check `tasks_done` against `tasks_total` and the acceptance criteria in section 1.
@@ -33,7 +35,7 @@ Run `status`. Use the task the user named. If there's only one, confirm it. If t
 If the `rachis-sync` skill is installed you may follow it; otherwise apply this procedure.
 
 1. Run `index` and relay any warnings.
-2. Find the base: `git symbolic-ref --short refs/remotes/origin/HEAD` (e.g. `origin/main`), falling back to `main`, then `master`. Run `diff --base <base>` so committed branch work counts too. On the default branch itself with no base difference, run plain `diff`.
+2. Find the base: `git symbolic-ref --short refs/remotes/origin/HEAD` (e.g. `origin/main`), falling back to `main`, then `master`. Run `diff --base <base> --task <id>` so committed branch work counts too, limited to the card's `scope` globs. On the default branch itself with no base difference, drop `--base`. Files in `out_of_task_files` belong to other work on this branch (often another WIP card): don't sync specs for them here; list them in one line so nothing is silently skipped, and if some clearly belong to this task, widen the card's `scope` and re-run. If the result warns the card has no `scope`, the diff covers every change on the branch: fill in `scope` first when other tasks share the branch.
 3. **Harvest durable knowledge from the card** before it disappears. Long-lived "why" decisions from sections 3 and 5 go into the relevant spec's `## 4. Key Decisions`. New or changed invariants go into `## 2. Invariants`. Contract changes go into `## 3. External Contracts` as file pointers. Transient notes (step lists, debugging logs) are dropped.
 4. For each `drift_candidates` entry, read `git diff <base>...HEAD -- <matched_files>` (plus working-tree changes) and decide:
    - **No update**: refactor or bug fix with no change to boundaries, invariants, contracts, or decisions. Say so in one line.
@@ -56,3 +58,11 @@ Output a short closing summary:
 - **Living Specs**: each spec created or updated (path + a one-line reason), and the specs checked that needed no change.
 - **Suggested commit message** (Conventional Commits style, e.g. `feat(reports): export report as CSV`).
 - **Suggested PR description**: Why (problem), What (changes), Spec impact, Tests, Follow-ups (open questions from the card that are still unresolved).
+
+## Abandoning a task
+For work that won't be finished (superseded, dropped, or idle past the point of return):
+1. Confirm the task and ask for a one-line reason.
+2. Skim sections 1–3 and 5 of the card. If a durable decision is worth keeping anyway (e.g. "we ruled out X because Y"), propose adding it to the relevant spec's `## 4. Key Decisions` and apply it only after confirmation. Otherwise touch no specs.
+3. Code already written for the task is the user's call (keep, revert, or move to another branch). Point at it, but don't revert anything yourself.
+4. Delete the card as in step 4.
+5. Report: task id and title, **abandoned** with the reason, any spec edits. Suggest a commit message like `chore(wip): drop <id> (<reason>)`.

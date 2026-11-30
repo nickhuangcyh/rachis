@@ -91,9 +91,9 @@ There's no init step and no config. `specs/` and `.ai/wip/` appear the first tim
 | :--- | :--- | :---: |
 | **`rachis-grill`** | Standalone requirement/design interrogator. At most 2–3 critical questions per round, investigates the code before asking, surfaces contradictions, stops as soon as things are clear. | — |
 | **`rachis-start`** | Single entry point. Assesses the blast radius and proposes **Small** (just do it, with tests) or **Large** (create a WIP card, run requirements analysis). You confirm or override. | ✓ |
-| **`rachis-next`** | Lists all in-flight WIP cards (independent of branch), lets you pick one, loads only that card plus its related specs, and advances it one stage. | ✓ |
+| **`rachis-next`** | Lists all in-flight WIP cards (independent of branch), most recent first, and proposes the likeliest one: the card worked on in the current branch, else the most recently touched one. Loads only that card plus its related specs and advances it one stage. Can also pause a card. | ✓ |
 | **`rachis-sync`** | Regenerates the index, maps changed files to specs, and judges drift from the real `git diff`: either "no spec change needed" or a minimal edit proposal. Offers first specs for valuable uncovered modules. | ✓ |
-| **`rachis-finish`** | Verifies the checklist and tests, syncs the specs (moving durable decisions from the card into the spec), deletes the card, and drafts the commit/PR summary. | ✓ |
+| **`rachis-finish`** | Verifies the checklist and tests, syncs the specs against this task's changes only (moving durable decisions from the card into the spec), deletes the card, and drafts the commit/PR summary. Can also abandon a task. | ✓ |
 
 Large tasks move through five stages, each recorded in its WIP card:
 
@@ -133,8 +133,9 @@ agent  > Created .ai/wip/add-export-csv.md (stage 1-requirements).
   — next day, maybe a teammate, maybe another branch —
 
 you    > rachis next
-agent  > In flight: add-export-csv (2-tech, 0/0), fix-oauth-retry (5-implement, 3/5). Which one?
-you    > export
+agent  > In flight: ★ add-export-csv (2-tech, 0/0), fix-oauth-retry (5-implement, 3/5).
+         Continue add-export-csv (on this branch, touched yesterday)? Or name another.
+you    > yes
 agent  > (analyzes the code, records impact points and risks) … Advance to 3-design?
   …
 you    > rachis finish
@@ -148,6 +149,8 @@ agent  > All 6 tasks done, tests green. Spec sync against origin/main:
 ### Several tasks on one branch
 
 `.ai/wip/` holds one file per task, so you can run `rachis next` and pick any of them. A branch can carry a feature plus a related fix, and a task can outlive the branch it started on. Since cards are committed, hand-off is just `git pull`, and PR reviewers can read the design context next to the code.
+
+Each card records the branches it was worked on and, from stage 2 on, a `scope` of code globs. `rachis next` uses the branch list only to propose a default (you still confirm), and `rachis finish` uses `scope` so it syncs specs for this task's changes only, not every change on the branch. Park a card with "pause `<task>`", or drop it with `rachis finish`. Cards idle for more than 14 days are flagged.
 
 ## Living Spec discipline
 
@@ -195,15 +198,16 @@ The skills call it for you, but you can run it directly too. It needs Node 18+, 
 
 ```bash
 node rachis-tool.mjs index  [--root <dir>]                 # regenerate specs/index.json
-node rachis-tool.mjs diff   [--root <dir>] [--base <ref>]  # map changes → specs
-node rachis-tool.mjs status [--root <dir>]                 # list WIP cards
+node rachis-tool.mjs diff   [--root <dir>] [--base <ref>] [--task <id>]  # map changes → specs
+node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```
 
-**`diff`** combines the working tree, staged and untracked changes, plus `<ref>...HEAD` when `--base` is given. It handles fresh repos with no commits, renames (both paths count), non-ASCII file names, and `--root` pointing to a package inside a monorepo. It always evaluates against a fresh in-memory index and reports `index_stale` if the file on disk is outdated.
+**`diff`** combines the working tree, staged and untracked changes, plus `<ref>...HEAD` when `--base` is given. It handles fresh repos with no commits, renames (both paths count), non-ASCII file names, and `--root` pointing to a package inside a monorepo. It always evaluates against a fresh in-memory index and reports `index_stale` if the file on disk is outdated. With `--task <id>`, only changes matching that WIP card's `scope` globs are mapped; the rest are listed in `out_of_task_files`.
 
 ```json
 {
   "base": "main",
+  "task": null,
   "has_commits": true,
   "specs_exist": true,
   "index_stale": false,
@@ -213,22 +217,32 @@ node rachis-tool.mjs status [--root <dir>]                 # list WIP cards
   ],
   "synced_specs": [],
   "uncovered_files": ["src/utils/date.ts"],
-  "changed_specs": []
+  "changed_specs": [],
+  "out_of_task_files": []
 }
 ```
 
-**`status`** reads `.ai/wip/*.md` frontmatter and counts the checkboxes under `## 4. Task Breakdown`:
+**`status`** reads `.ai/wip/*.md` frontmatter and counts the checkboxes under `## 4. Task Breakdown`. Cards are sorted active first, then by `last_activity` (file time if the card has uncommitted changes, else its last commit time). `suggested` is the active card on the current branch, else the most recent active one. `--all-refs` adds `ids_elsewhere`: card ids that only exist on other local or remote branches.
 
 ```json
 {
   "count": 1,
+  "current_branch": "feat/export",
+  "suggested": "add-export-csv",
   "tasks": [
     {
       "id": "add-export-csv",
       "title": "Export report as CSV",
       "stage": "5-implement",
+      "state": "active",
       "related_specs": ["reports"],
+      "branches": ["feat/export"],
+      "scope": ["src/reports/**", "src/storage/export.*"],
       "updated_at": "2026-11-30",
+      "last_activity": "2026-11-30T09:12:44.000Z",
+      "idle_days": 0,
+      "stale": false,
+      "on_current_branch": true,
       "path": ".ai/wip/add-export-csv.md",
       "tasks_done": 4,
       "tasks_total": 6

@@ -1,4 +1,4 @@
-<!-- i18n-source: README.md @ c9f33f0ca76c -->
+<!-- i18n-source: README.md @ 9617bab818fb -->
 
 # Rachis
 
@@ -93,9 +93,9 @@ npx skills add nickhuangcyh/rachis --skill rachis-sync
 | :--- | :--- | :---: |
 | **`rachis-grill`** | 単体で使える要件・設計の問い詰め役。1 ラウンドにつき重要な質問は最大 2〜3 個、質問する前にコードを調査し、矛盾を浮かび上がらせ、明確になった時点ですぐに終わります。 | — |
 | **`rachis-start`** | 唯一の入口。影響範囲を評価し、**Small**（テスト付きでそのまま実施）か **Large**（WIP カードを作成し、要件分析を実施）を提案します。確定するか上書きするかはあなた次第です。 | ✓ |
-| **`rachis-next`** | 進行中のすべての WIP カードを（ブランチに関係なく）一覧表示し、1 つを選ばせ、そのカードと関連する spec だけを読み込んで 1 ステージ進めます。 | ✓ |
+| **`rachis-next`** | 進行中のすべての WIP カードを（ブランチに関係なく）新しい順に一覧表示し、最も可能性の高い 1 枚を提案します。現在のブランチで作業していたカード、なければ最後に触ったカードです。そのカードと関連する spec だけを読み込んで 1 ステージ進めます。カードを一時停止することもできます。 | ✓ |
 | **`rachis-sync`** | インデックスを再生成し、変更されたファイルを spec に対応付け、実際の `git diff` からずれを判断します。結果は「spec の変更不要」か最小限の編集提案のどちらかです。spec のない重要なモジュールには最初の spec を提案します。 | ✓ |
-| **`rachis-finish`** | チェックリストとテストを検証し、spec を同期（長く残すべき決定をカードから spec へ移す）し、カードを削除して、commit/PR のサマリーを下書きします。 | ✓ |
+| **`rachis-finish`** | チェックリストとテストを検証し、このタスクの変更だけを対象に spec を同期（長く残すべき決定をカードから spec へ移す）し、カードを削除して、commit/PR のサマリーを下書きします。タスクを破棄することもできます。 | ✓ |
 
 Large タスクは 5 つのステージを進み、それぞれが WIP カードに記録されます。
 
@@ -135,8 +135,9 @@ agent  > .ai/wip/add-export-csv.md を作成しました（ステージ 1-requir
   — 翌日、もしかするとチームメイトが、もしかすると別のブランチで —
 
 you    > rachis next
-agent  > 進行中：add-export-csv (2-tech, 0/0)、fix-oauth-retry (5-implement, 3/5)。どれにしますか？
-you    > export
+agent  > 進行中：★ add-export-csv (2-tech, 0/0)、fix-oauth-retry (5-implement, 3/5)。
+         add-export-csv を続けますか（このブランチ、昨日更新）？ 別のものを指定することもできます。
+you    > yes
 agent  > （コードを分析し、影響箇所とリスクを記録）… 3-design に進みますか？
   …
 you    > rachis finish
@@ -150,6 +151,8 @@ agent  > 6 つのタスクすべて完了、テストもグリーンです。ori
 ### 1 つのブランチで複数のタスク
 
 `.ai/wip/` にはタスクごとに 1 ファイルが置かれるので、`rachis next` を実行してどれでも選べます。1 つのブランチで機能と関連する修正を一緒に抱えることもでき、タスクが開始時のブランチより長生きすることもあります。カードはコミットされるので、引き継ぎは `git pull` するだけ。PR のレビュアーもコードのすぐ隣で設計の背景を読めます。
+
+各カードには作業したブランチが記録され、ステージ 2 以降はコードの glob による `scope` も記録されます。`rachis next` はブランチの一覧をデフォルトの提案にだけ使い（確定するのはあなたです）、`rachis finish` は `scope` を使って、ブランチ上のすべての変更ではなくこのタスクの変更だけを対象に spec を同期します。カードは「pause `<task>`」で一時停止でき、`rachis finish` で破棄できます。14 日を超えて放置されたカードには印が付きます。
 
 ## Living Spec の規律
 
@@ -197,15 +200,16 @@ skill が代わりに呼び出してくれますが、直接実行すること�
 
 ```bash
 node rachis-tool.mjs index  [--root <dir>]                 # regenerate specs/index.json
-node rachis-tool.mjs diff   [--root <dir>] [--base <ref>]  # map changes → specs
-node rachis-tool.mjs status [--root <dir>]                 # list WIP cards
+node rachis-tool.mjs diff   [--root <dir>] [--base <ref>] [--task <id>]  # map changes → specs
+node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```
 
-**`diff`** はワーキングツリー、ステージ済み、未追跡の変更を合わせ、`--base` が指定された場合は `<ref>...HEAD` も加えます。コミットのない新規リポジトリ、リネーム（両方のパスを対象とする）、非 ASCII のファイル名、monorepo 内のパッケージを指す `--root` にも対応しています。常にメモリ上で新しく生成したインデックスに対して評価し、ディスク上のファイルが古ければ `index_stale` を報告します。
+**`diff`** はワーキングツリー、ステージ済み、未追跡の変更を合わせ、`--base` が指定された場合は `<ref>...HEAD` も加えます。コミットのない新規リポジトリ、リネーム（両方のパスを対象とする）、非 ASCII のファイル名、monorepo 内のパッケージを指す `--root` にも対応しています。常にメモリ上で新しく生成したインデックスに対して評価し、ディスク上のファイルが古ければ `index_stale` を報告します。`--task <id>` を指定すると、その WIP カードの `scope` glob に一致する変更だけがマッピングされ、それ以外は `out_of_task_files` に列挙されます。
 
 ```json
 {
   "base": "main",
+  "task": null,
   "has_commits": true,
   "specs_exist": true,
   "index_stale": false,
@@ -215,22 +219,32 @@ node rachis-tool.mjs status [--root <dir>]                 # list WIP cards
   ],
   "synced_specs": [],
   "uncovered_files": ["src/utils/date.ts"],
-  "changed_specs": []
+  "changed_specs": [],
+  "out_of_task_files": []
 }
 ```
 
-**`status`** は `.ai/wip/*.md` の frontmatter を読み取り、`## 4. Task Breakdown` 配下のチェックボックスを数えます。
+**`status`** は `.ai/wip/*.md` の frontmatter を読み取り、`## 4. Task Breakdown` 配下のチェックボックスを数えます。カードはアクティブなものを先にし、次に `last_activity`（カードに未コミットの変更があればファイルの更新時刻、なければ最後のコミット時刻）で並べます。`suggested` は現在のブランチ上のアクティブなカード、なければ最も最近のアクティブなカードです。`--all-refs` を付けると `ids_elsewhere`（他のローカルまたはリモートブランチにしか存在しないカード id）が追加されます。
 
 ```json
 {
   "count": 1,
+  "current_branch": "feat/export",
+  "suggested": "add-export-csv",
   "tasks": [
     {
       "id": "add-export-csv",
       "title": "Export report as CSV",
       "stage": "5-implement",
+      "state": "active",
       "related_specs": ["reports"],
+      "branches": ["feat/export"],
+      "scope": ["src/reports/**", "src/storage/export.*"],
       "updated_at": "2026-11-30",
+      "last_activity": "2026-11-30T09:12:44.000Z",
+      "idle_days": 0,
+      "stale": false,
+      "on_current_branch": true,
       "path": ".ai/wip/add-export-csv.md",
       "tasks_done": 4,
       "tasks_total": 6

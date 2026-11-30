@@ -1,4 +1,4 @@
-<!-- i18n-source: README.md @ c9f33f0ca76c -->
+<!-- i18n-source: README.md @ 9617bab818fb -->
 
 # Rachis
 
@@ -93,9 +93,9 @@ npx skills add nickhuangcyh/rachis --skill rachis-sync
 | :--- | :--- | :---: |
 | **`rachis-grill`** | 独立的需求／设计拷问者。每轮最多提 2–3 个关键问题，提问前先查代码，揪出矛盾，一旦理清就停止。 | — |
 | **`rachis-start`** | 单一入口。评估影响范围后建议 **Small**（直接做，附带测试）或 **Large**（创建 WIP card，进行需求分析）。由你确认或推翻。 | ✓ |
-| **`rachis-next`** | 列出所有进行中的 WIP card（与分支无关），让你选一张，只加载该卡及相关 spec，并把它推进一个阶段。 | ✓ |
+| **`rachis-next`** | 列出所有进行中的 WIP card（与分支无关），按最近活动排序，并建议最可能的一张：当前分支上正在处理的卡，否则是最近改动过的那张。只加载该卡及相关 spec，并把它推进一个阶段。也可以暂停某张卡。 | ✓ |
 | **`rachis-sync`** | 重新生成索引，把变更文件映射到 spec，并基于真实的 `git diff` 判断漂移：结论要么是"无需修改 spec"，要么是一份最小修改建议。还会为有价值但未覆盖的模块提议创建第一份 spec。 | ✓ |
-| **`rachis-finish`** | 核对清单和测试，同步 spec（把卡片中长期有效的决策迁移到 spec），删除卡片，并起草 commit／PR 摘要。 | ✓ |
+| **`rachis-finish`** | 核对清单和测试，只针对本任务的变更同步 spec（把卡片中长期有效的决策迁移到 spec），删除卡片，并起草 commit／PR 摘要。也可以放弃一个任务。 | ✓ |
 
 Large 任务会经历五个阶段，每个阶段都记录在对应的 WIP card 中：
 
@@ -135,8 +135,9 @@ agent  > 已创建 .ai/wip/add-export-csv.md（阶段 1-requirements）。
   — 第二天，也许是队友，也许在另一个分支 —
 
 you    > rachis next
-agent  > 进行中：add-export-csv（2-tech，0/0）、fix-oauth-retry（5-implement，3/5）。处理哪一个？
-you    > export
+agent  > 进行中：★ add-export-csv（2-tech，0/0）、fix-oauth-retry（5-implement，3/5）。
+         继续 add-export-csv 吗（在当前分支上，昨天改动过）？或者指定另一张。
+you    > yes
 agent  > （分析代码，记录影响点和风险）… 推进到 3-design 吗？
   …
 you    > rachis finish
@@ -150,6 +151,8 @@ agent  > 6 个任务全部完成，测试全绿。对照 origin/main 同步 spec
 ### 一个分支上的多个任务
 
 `.ai/wip/` 中每个任务对应一个文件，所以你可以运行 `rachis next` 并选择其中任意一个。一个分支可以同时承载一个功能和一个相关修复，任务也可以比它起始的分支存活得更久。由于卡片会被提交，交接只需 `git pull`，PR 评审者也能在代码旁边看到设计上下文。
+
+每张卡片会记录它曾在哪些分支上被处理，并从第 2 阶段起记录一组代码 glob 作为 `scope`。`rachis next` 只用分支列表来建议默认选项（仍由你确认），`rachis finish` 则用 `scope` 只针对本任务的变更同步 spec，而不是分支上的所有变更。用“pause `<task>`”暂停一张卡，或用 `rachis finish` 放弃它。闲置超过 14 天的卡片会被标记出来。
 
 ## Living Spec 准则
 
@@ -197,15 +200,16 @@ Skill 会替你调用它，但你也可以直接运行。它需要 Node 18+、ES
 
 ```bash
 node rachis-tool.mjs index  [--root <dir>]                 # regenerate specs/index.json
-node rachis-tool.mjs diff   [--root <dir>] [--base <ref>]  # map changes → specs
-node rachis-tool.mjs status [--root <dir>]                 # list WIP cards
+node rachis-tool.mjs diff   [--root <dir>] [--base <ref>] [--task <id>]  # map changes → specs
+node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```
 
-**`diff`** 会合并工作区、已暂存和未跟踪的变更，如果提供了 `--base`，还会加上 `<ref>...HEAD`。它能处理还没有任何 commit 的新仓库、重命名（新旧路径都计入）、非 ASCII 文件名，以及 `--root` 指向 monorepo 中某个 package 的情况。它总是基于内存中新生成的索引进行比对，如果磁盘上的文件已过时则报告 `index_stale`。
+**`diff`** 会合并工作区、已暂存和未跟踪的变更，如果提供了 `--base`，还会加上 `<ref>...HEAD`。它能处理还没有任何 commit 的新仓库、重命名（新旧路径都计入）、非 ASCII 文件名，以及 `--root` 指向 monorepo 中某个 package 的情况。它总是基于内存中新生成的索引进行比对，如果磁盘上的文件已过时则报告 `index_stale`。加上 `--task <id>` 时，只有匹配该 WIP card `scope` glob 的变更会被映射，其余的列在 `out_of_task_files` 中。
 
 ```json
 {
   "base": "main",
+  "task": null,
   "has_commits": true,
   "specs_exist": true,
   "index_stale": false,
@@ -215,22 +219,32 @@ node rachis-tool.mjs status [--root <dir>]                 # list WIP cards
   ],
   "synced_specs": [],
   "uncovered_files": ["src/utils/date.ts"],
-  "changed_specs": []
+  "changed_specs": [],
+  "out_of_task_files": []
 }
 ```
 
-**`status`** 读取 `.ai/wip/*.md` 的 frontmatter，并统计 `## 4. Task Breakdown` 下的复选框：
+**`status`** 读取 `.ai/wip/*.md` 的 frontmatter，并统计 `## 4. Task Breakdown` 下的复选框。卡片先按活跃状态排在前面，再按 `last_activity` 排序（卡片有未提交的变更时取文件时间，否则取其最后一次 commit 的时间）。`suggested` 是当前分支上的活跃卡片，否则是最近的一张活跃卡片。`--all-refs` 会加上 `ids_elsewhere`：只存在于其他本地或远程分支上的卡片 id。
 
 ```json
 {
   "count": 1,
+  "current_branch": "feat/export",
+  "suggested": "add-export-csv",
   "tasks": [
     {
       "id": "add-export-csv",
       "title": "Export report as CSV",
       "stage": "5-implement",
+      "state": "active",
       "related_specs": ["reports"],
+      "branches": ["feat/export"],
+      "scope": ["src/reports/**", "src/storage/export.*"],
       "updated_at": "2026-11-30",
+      "last_activity": "2026-11-30T09:12:44.000Z",
+      "idle_days": 0,
+      "stale": false,
+      "on_current_branch": true,
       "path": ".ai/wip/add-export-csv.md",
       "tasks_done": 4,
       "tasks_total": 6

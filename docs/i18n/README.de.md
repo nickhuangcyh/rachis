@@ -1,4 +1,4 @@
-<!-- i18n-source: README.md @ c9f33f0ca76c -->
+<!-- i18n-source: README.md @ 9617bab818fb -->
 
 # Rachis
 
@@ -93,9 +93,9 @@ Es gibt keinen Init-Schritt und keine Konfiguration. `specs/` und `.ai/wip/` ent
 | :--- | :--- | :---: |
 | **`rachis-grill`** | Eigenständiger Befrager für Anforderungen und Design. Höchstens 2–3 kritische Fragen pro Runde, untersucht den Code, bevor er fragt, deckt Widersprüche auf und hört auf, sobald alles klar ist. | — |
 | **`rachis-start`** | Einziger Einstiegspunkt. Schätzt den Wirkungsradius ab und schlägt **Small** (einfach umsetzen, mit Tests) oder **Large** (WIP Card anlegen, Anforderungsanalyse durchführen) vor. Du bestätigst oder überstimmst. | ✓ |
-| **`rachis-next`** | Listet alle laufenden WIP Cards auf (unabhängig vom Branch), lässt dich eine auswählen, lädt nur diese Karte plus die zugehörigen Specs und bringt sie eine Stufe weiter. | ✓ |
+| **`rachis-next`** | Listet alle laufenden WIP Cards auf (unabhängig vom Branch), die jüngste zuerst, und schlägt die wahrscheinlichste vor: die Karte, an der auf dem aktuellen Branch gearbeitet wurde, sonst die zuletzt angefasste. Lädt nur diese Karte plus die zugehörigen Specs und bringt sie eine Stufe weiter. Kann eine Karte auch pausieren. | ✓ |
 | **`rachis-sync`** | Generiert den Index neu, ordnet geänderte Dateien den Specs zu und bewertet Drift anhand des echten `git diff`: entweder „keine Spec-Änderung nötig“ oder ein minimaler Änderungsvorschlag. Bietet erste Specs für wichtige, noch nicht abgedeckte Module an. | ✓ |
-| **`rachis-finish`** | Prüft Checkliste und Tests, synchronisiert die Specs (überführt dauerhafte Entscheidungen von der Karte in die Spec), löscht die Karte und entwirft die Commit-/PR-Zusammenfassung. | ✓ |
+| **`rachis-finish`** | Prüft Checkliste und Tests, synchronisiert die Specs nur mit den Änderungen dieser Aufgabe (überführt dauerhafte Entscheidungen von der Karte in die Spec), löscht die Karte und entwirft die Commit-/PR-Zusammenfassung. Kann eine Aufgabe auch verwerfen. | ✓ |
 
 Large-Aufgaben durchlaufen fünf Stufen, die jeweils in ihrer WIP Card festgehalten werden:
 
@@ -135,8 +135,9 @@ agent  > .ai/wip/add-export-csv.md angelegt (Stufe 1-requirements).
   — am nächsten Tag, vielleicht ein Teammitglied, vielleicht ein anderer Branch —
 
 you    > rachis next
-agent  > In Arbeit: add-export-csv (2-tech, 0/0), fix-oauth-retry (5-implement, 3/5). Welche?
-you    > export
+agent  > In Arbeit: ★ add-export-csv (2-tech, 0/0), fix-oauth-retry (5-implement, 3/5).
+         Mit add-export-csv weitermachen (auf diesem Branch, gestern bearbeitet)? Oder nenn eine andere.
+you    > ja
 agent  > (analysiert den Code, hält Berührungspunkte und Risiken fest) … Weiter zu 3-design?
   …
 you    > rachis finish
@@ -150,6 +151,8 @@ agent  > Alle 6 Aufgaben erledigt, Tests grün. Spec-Sync gegen origin/main:
 ### Mehrere Aufgaben auf einem Branch
 
 `.ai/wip/` enthält eine Datei pro Aufgabe, du kannst also `rachis next` ausführen und eine beliebige auswählen. Ein Branch kann ein Feature plus einen zugehörigen Fix tragen, und eine Aufgabe kann den Branch überdauern, auf dem sie begonnen wurde. Da die Karten committet werden, ist die Übergabe nur ein `git pull`, und PR-Reviewer können den Designkontext direkt neben dem Code lesen.
+
+Jede Karte hält fest, auf welchen Branches an ihr gearbeitet wurde, und ab Stufe 2 einen `scope` aus Code-Globs. `rachis next` nutzt die Branch-Liste nur, um einen Standard vorzuschlagen (du bestätigst trotzdem), und `rachis finish` nutzt `scope`, damit es die Specs nur mit den Änderungen dieser Aufgabe synchronisiert, nicht mit jeder Änderung auf dem Branch. Leg eine Karte mit „pause `<task>`“ auf Eis oder verwirf sie mit `rachis finish`. Karten, die länger als 14 Tage ruhen, werden markiert.
 
 ## Living-Spec-Disziplin
 
@@ -197,15 +200,16 @@ Die Skills rufen es für dich auf, du kannst es aber auch direkt ausführen. Es 
 
 ```bash
 node rachis-tool.mjs index  [--root <dir>]                 # regenerate specs/index.json
-node rachis-tool.mjs diff   [--root <dir>] [--base <ref>]  # map changes → specs
-node rachis-tool.mjs status [--root <dir>]                 # list WIP cards
+node rachis-tool.mjs diff   [--root <dir>] [--base <ref>] [--task <id>]  # map changes → specs
+node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```
 
-**`diff`** kombiniert Änderungen im Arbeitsverzeichnis, gestagte und ungetrackte Änderungen sowie `<ref>...HEAD`, wenn `--base` angegeben ist. Es kommt mit frischen Repos ohne Commits zurecht, mit Umbenennungen (beide Pfade zählen), Dateinamen außerhalb von ASCII und einem `--root`, das auf ein Package innerhalb eines Monorepos zeigt. Es wertet immer gegen einen frisch im Speicher erzeugten Index aus und meldet `index_stale`, wenn die Datei auf der Festplatte veraltet ist.
+**`diff`** kombiniert Änderungen im Arbeitsverzeichnis, gestagte und ungetrackte Änderungen sowie `<ref>...HEAD`, wenn `--base` angegeben ist. Es kommt mit frischen Repos ohne Commits zurecht, mit Umbenennungen (beide Pfade zählen), Dateinamen außerhalb von ASCII und einem `--root`, das auf ein Package innerhalb eines Monorepos zeigt. Es wertet immer gegen einen frisch im Speicher erzeugten Index aus und meldet `index_stale`, wenn die Datei auf der Festplatte veraltet ist. Mit `--task <id>` werden nur Änderungen zugeordnet, die zu den `scope`-Globs dieser WIP Card passen; der Rest landet in `out_of_task_files`.
 
 ```json
 {
   "base": "main",
+  "task": null,
   "has_commits": true,
   "specs_exist": true,
   "index_stale": false,
@@ -215,22 +219,32 @@ node rachis-tool.mjs status [--root <dir>]                 # list WIP cards
   ],
   "synced_specs": [],
   "uncovered_files": ["src/utils/date.ts"],
-  "changed_specs": []
+  "changed_specs": [],
+  "out_of_task_files": []
 }
 ```
 
-**`status`** liest das Frontmatter von `.ai/wip/*.md` und zählt die Checkboxen unter `## 4. Task Breakdown`:
+**`status`** liest das Frontmatter von `.ai/wip/*.md` und zählt die Checkboxen unter `## 4. Task Breakdown`. Die Karten werden zuerst nach aktiv sortiert, dann nach `last_activity` (Dateizeit, wenn die Karte uncommittete Änderungen hat, sonst die Zeit ihres letzten Commits). `suggested` ist die aktive Karte auf dem aktuellen Branch, sonst die jüngste aktive. `--all-refs` ergänzt `ids_elsewhere`: Karten-IDs, die nur auf anderen lokalen oder Remote-Branches existieren.
 
 ```json
 {
   "count": 1,
+  "current_branch": "feat/export",
+  "suggested": "add-export-csv",
   "tasks": [
     {
       "id": "add-export-csv",
       "title": "Export report as CSV",
       "stage": "5-implement",
+      "state": "active",
       "related_specs": ["reports"],
+      "branches": ["feat/export"],
+      "scope": ["src/reports/**", "src/storage/export.*"],
       "updated_at": "2026-11-30",
+      "last_activity": "2026-11-30T09:12:44.000Z",
+      "idle_days": 0,
+      "stale": false,
+      "on_current_branch": true,
       "path": ".ai/wip/add-export-csv.md",
       "tasks_done": 4,
       "tasks_total": 6
