@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30
+
 ### Added
 
 - WIP cards gain optional `state` (`active` | `paused`), `branches` and `scope` frontmatter keys. Older cards keep working.
@@ -38,5 +40,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Living Spec and WIP card templates.
 - `scripts/sync-dist.mjs` to keep each skill self-contained, plus a `node:test` suite.
 
-[Unreleased]: https://github.com/nickhuangcyh/rachis/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/nickhuangcyh/rachis/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/nickhuangcyh/rachis/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nickhuangcyh/rachis/releases/tag/v0.1.0
