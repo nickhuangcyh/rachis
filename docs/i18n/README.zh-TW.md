@@ -1,4 +1,4 @@
-<!-- i18n-source: README.md @ f4ce3e8838ab -->
+<!-- i18n-source: README.md @ b53241aa7289 -->
 
 # Rachis
 
@@ -21,7 +21,7 @@ Rachis 是一組精簡的 **agent skills**（標準 `SKILL.md` 格式，可用 `
 需求：**Node.js 18+** 與 **git**。僅此而已；腳本沒有任何 npm 相依套件。
 
 ```bash
-# Install all five skills into your project (pick your agent when prompted)
+# Install all six skills into your project (pick your agent when prompted)
 npx skills add nickhuangcyh/rachis
 
 # Or install a single skill — every skill is self-contained
@@ -48,6 +48,8 @@ npx skills add nickhuangcyh/rachis --skill rachis-sync
 | 檢查 spec 是否與程式碼脫節 | `rachis sync` |
 | 收尾任務並準備 PR | `rachis finish` |
 | 放棄一個不打算做的任務 | `rachis finish`，然後說明你要放棄它 |
+| 找出在沒人注意時已經漂移的 spec | `audit specs` |
+| 不必讀完整個模組也能理解它 | `rachis explain <module or question>` |
 | 把模糊的想法或 ticket 釐清 | `grill me: <idea>` |
 
 ## 典型工作流程
@@ -56,15 +58,12 @@ npx skills add nickhuangcyh/rachis --skill rachis-sync
 
 ```text
 you    > rachis start: 重試成功後，登入頁仍顯示過期的錯誤訊息
-agent  > 分級：Small — 只動到 src/auth/ 裡的一個元件，沒有契約或不變量變更。回覆「large」可改判。
-you    > ok
-agent  > （修正 bug、補上回歸測試、執行測試）
-         完成。要跑一下 rachis-sync 快速檢查 spec 嗎？
-you    > rachis sync
-agent  > auth：修 bug 以恢復文件記載的行為 — 不需要改 spec。
+agent  > 分級：Small — 只動到 src/auth/ 裡的一個元件，沒有契約或不變量變更。隨時說「large」即可切換。
+         （修正 bug、補上回歸測試、執行測試）
+         Spec 檢查：auth — 修 bug 以恢復文件記載的行為，不需要改 spec（reviewed → 2026-12-01）。
 ```
 
-沒有 WIP card，沒有繁文縟節。
+沒有 WIP card，沒有繁文縟節，也不必再下第二個指令。Spec 檢查會在同一個流程中直接完成，而 `reviewed` 日期的更新記下了確實有人檢查過。
 
 ### Large：跨多個 session 的功能
 
@@ -90,9 +89,24 @@ agent  > （分析程式碼，記錄影響點與風險）… 要推進到 3-desi
 you    > rachis finish
 agent  > 6 個任務全部完成，測試全綠。對照 origin/main 同步 spec：
            reports → 已更新：新增不變量「匯出絕不包含檢視者看不到的欄位」
-           storage → 不需變更（只是內部 helper）
+           storage → 不需變更（只是內部 helper；reviewed → 2026-12-01）
          已刪除 .ai/wip/add-export-csv.md。
          建議的 commit：feat(reports): export reports as CSV …
+```
+
+### 抓出漏網的漂移
+
+不是每個變更都會經過 Rachis。有人直接修了 bug、隊友手動改了檔案、其他工具動了程式碼。`audit` 會在事後把這些變更找出來：
+
+```text
+you    > audit specs
+agent  > 9 份 spec 中有 2 份需要注意：
+           billing  stale   自 2026-09-14 以來有 6 個未審查的 commit
+           auth     broken  scope glob src/session/** 比對不到任何檔案（程式碼已搬到 src/identity/）
+         要先審查 billing 嗎？
+you    > yes
+agent  > （讀過這 6 個 commit）billing → 已更新：退款現在改走 ledger API（新增一個契約指標）。
+         reviewed → 2026-12-01。可以跟你的下一個變更一起 commit，或單獨 commit。
 ```
 
 ### 一個分支上的多個任務
@@ -106,7 +120,8 @@ agent  > 6 個任務全部完成，測試全綠。對照 origin/main 同步 spec
 ```text
 your-project/
 ├── specs/                  # 永久 — 薄如紙的 Living Spec，按需逐步長出
-│   ├── index.json          #   由腳本產生，絕不手動編輯
+│   ├── index.json          #   為 agent 產生，絕不手動編輯
+│   ├── README.md           #   為人類產生的地圖，絕不手動編輯
 │   ├── domains/            #   單一模組的能力邊界
 │   │   └── auth.md
 │   └── flows/              #   跨模組的業務流程
@@ -127,18 +142,21 @@ your-project/
 關鍵設計取捨：
 
 - **漸進導入。** 不需要事先掃描整個專案。當你碰到一個有價值但還沒有 spec 的模組時，`rachis-sync` 會溫和地詢問它是否值得擁有第一份 Living Spec。
-- **淺層分類、自動產生索引。** 只有 `specs/domains/` 與 `specs/flows/` 兩類。每份 spec 在 frontmatter 中宣告 `scope` glob 與 `summary`。`specs/index.json` 由腳本產生，讓 AI 能以很低的成本找到對的 1–2 份 spec。
+- **淺層分類、自動產生索引。** 只有 `specs/domains/` 與 `specs/flows/` 兩類。每份 spec 在 frontmatter 中宣告 `scope` glob 與 `summary`。`specs/index.json` 由腳本產生，讓 AI 能以很低的成本找到對的 1–2 份 spec；同時也會產生 `specs/README.md`，作為給人看的一頁式地圖。
 - **軟性提醒，而非硬性關卡。** 當程式碼變了但 spec 沒變，`rachis-sync` 會閱讀真實的 diff，告訴你 spec 是否真的需要更新。它從不阻擋 commit。
+- **審查會留下痕跡。** 每一次 sync 的結論，即使是「不需要改 spec」，都會更新 spec 的 `reviewed` 日期。帶著這次更新的 commit 就成為該 spec 的審查點，`audit` 會列出之後所有改動過該 spec scope 的 commit。繞過 Rachis 的漂移不會就此消失，而是會在事後浮現；agent 也會知道哪份 spec 已經過時，必須先對照程式碼確認才能信任。
+- **只存程式碼說不出的東西，其餘按需推導。** Spec 只記錄邊界、不變量、契約與決策。當人需要了解*怎麼做*時，`rachis-explain` 會根據 spec 與當下的程式碼產生一份導覽，而且從不存檔，所以它不會過時。
 
-## 五個 skill
+## 六個 skill
 
 | Skill | 角色 | 附帶腳本？ |
 | :--- | :--- | :---: |
 | **`rachis-grill`** | 獨立的需求／設計拷問者。每輪最多問 2–3 個關鍵問題，提問前先查程式碼，揪出矛盾，一旦釐清就停止。 | — |
-| **`rachis-start`** | 單一入口。評估影響範圍後建議 **Small**（直接做，附測試）或 **Large**（建立 WIP card，進行需求分析）。由你確認或推翻。 | ✓ |
+| **`rachis-start`** | 單一入口。評估影響範圍。**Small** 會立刻開始（附測試），最後直接做一次 spec 檢查。**Large** 會等你同意，才建立 WIP card 並進行需求分析。兩者都只要一句話就能改判。 | ✓ |
 | **`rachis-next`** | 列出所有進行中的 WIP card（與分支無關），依最近活動排序，並建議最可能的一張：目前分支上正在處理的卡，否則是最近動過的那張。只載入該卡與相關 spec，並將它推進一個階段。也可以暫停某張卡。 | ✓ |
-| **`rachis-sync`** | 重新產生索引、把變更檔案對應到 spec，並根據真實的 `git diff` 判斷漂移：結論不是「不需要改 spec」，就是一份最小修改提案。也會為有價值但未涵蓋的模組提議建立第一份 spec。 | ✓ |
+| **`rachis-sync`** | 重新產生索引與地圖、把變更檔案對應到 spec，並根據真實的 `git diff` 加上 spec 上次審查以來的所有 commit 判斷漂移：結論不是「不需要改 spec」，就是一份最小修改提案，並記錄在 spec 的 `reviewed` 日期中。會修復失效的 glob 與指標。也會為有價值但未涵蓋的模組提議建立第一份 spec。收到 `audit specs` 時，會列出所有過時或損壞的 spec，並一份一份補上審查。 | ✓ |
 | **`rachis-finish`** | 檢查清單與測試、只針對這個任務的變更同步 spec（把卡片中長期有效的決策搬進 spec）、刪除卡片，並草擬 commit／PR 摘要。也可以放棄一個任務。 | ✓ |
+| **`rachis-explain`** | 給人看的唯讀導覽。從模組的 spec 出發，用 `audit` 確認這份 spec 是否可信，再閱讀程式碼，說明用途、進入點、主要流程、不變量及守護它們的測試，以及關鍵決策。最後附上一段 **Spec 檢查**，列出 spec 與程式碼之間的任何不一致。從不寫入檔案。 | ✓ |
 
 Large 任務會經歷五個階段，每個階段都記錄在它的 WIP card 中：
 
@@ -154,6 +172,8 @@ Living Spec **刻意保持薄如紙**。以下規則由 `rachis-sync` 與 `rachi
 - **禁止：** 內部函式／類別／私有方法名稱、逐步演算法或控制流程、貼上的程式碼、完整的 DB schema 或完整型別定義。請改為指向檔案（`src/auth/types.ts`）。
 - **只用現在式。** 就地改寫；不再成立的內容就刪掉。歷史留給 git。
 - **不變量應有測試。** 每條不變量最好註明守護它的測試。
+- **指標要可檢查。** 檔案指標請用行內程式碼寫成相對於專案根目錄的路徑。`audit` 會標出不再對應到任何檔案的指標與 `scope` glob。
+- **`reviewed` 記錄最後一次檢查。** Skill 在每次 sync 得出結論時都會設定它。沒有真的檢查過程式碼，就不要手動更新它。
 
 ```markdown
 ---
@@ -163,6 +183,7 @@ summary: "Authenticates users and manages sessions and lockout."
 scope:
   - "src/auth/**"
   - "src/middleware/require-auth.*"
+reviewed: 2026-11-30
 ---
 
 # Auth
@@ -199,11 +220,11 @@ Rachis 鎖定四個具體痛點：
 1. **不再有腐爛的功能資料夾。** Ticket 是短命的，系統能力（domain 與 flow）才是長存的。Spec 依能力組織並就地更新，絕不按日期或編號堆疊。
 2. **小改動不必走重流程。** 單一入口只把工作分成兩級：`Small` 與 `Large`。
 3. **不綁定 git 分支。** 一個分支可以同時承載多個進行中的任務；任何任務都能以任意順序、在任意 session 中推進。
-4. **減少 spec 與程式碼的漂移。** 程式碼與測試承載實作真相。Markdown 縮減成薄如紙的 *Living Spec*，由確定性的腳本加上 LLM 判斷步驟維持一致。
+4. **減少 spec 與程式碼的漂移。** 程式碼與測試承載實作真相。Markdown 縮減成薄如紙的 *Living Spec*，由確定性的腳本加上 LLM 判斷步驟維持一致，並留下審查軌跡，讓被跳過的 sync 事後也看得見。
 
 ## 取捨（刻意的設計）
 
-- **靠紀律，而非強制。** 漂移偵測是軟性提醒，不是 CI 關卡。能否保持同步，取決於發 PR 前是否執行 `rachis-sync`／`rachis-finish`。未來可能會加入選用的 CI 關卡模式。
+- **靠紀律，而非強制。** 漂移偵測是軟性提醒，不是 CI 關卡。能否保持同步，取決於發 PR 前是否執行 `rachis-sync`／`rachis-finish`（或 Small 等級的 `rachis-start`，它會順帶同步）。不過被跳過的部分不會就此消失：只要你去看，`audit` 就會把它列出來，而 `rachis-start`／`rachis-next` 載入過時的 spec 時也會標示出來。未來可能會加入選用的 CI 關卡模式。
 - **路徑層級的對應。** `scope` 使用檔案路徑 glob 而非 AST 分析：它適用於任何語言且不需相依套件，但無法自行分辨重構與行為變更。這個判斷交給 `rachis-sync` 中閱讀真實 `git diff` 的 LLM。
 - **刻意保持精簡。** Rachis 不會產生鉅細靡遺的文件。如果你需要完整的 API 參考，請從程式碼產生。
 
@@ -212,8 +233,9 @@ Rachis 鎖定四個具體痛點：
 Skill 會替你呼叫它，但你也可以直接執行。它需要 Node 18+、ESM，且零相依。輸出一律是 stdout 上的 JSON；錯誤則輸出到 stderr 並以非零結束碼結束。
 
 ```bash
-node rachis-tool.mjs index  [--root <dir>]                              # regenerate specs/index.json
+node rachis-tool.mjs index  [--root <dir>]                              # regenerate specs/index.json + specs/README.md
 node rachis-tool.mjs diff   [--root <dir>] [--base <ref>] [--task <id>]  # map changes → specs
+node rachis-tool.mjs audit  [--root <dir>] [--spec <id>[,<id>...]]       # spec health: unreviewed commits, dead refs
 node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```
 
@@ -237,6 +259,44 @@ node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list 
   "uncovered_files": ["src/utils/date.ts"],
   "changed_specs": [],
   "out_of_task_files": []
+}
+```
+
+</details>
+
+**`audit`** 會檢查每份 spec 的健康狀態。Spec 的審查點是最後一次動到該 spec 檔案的 commit（尚未 commit 的修改視為「正在審查中」）。`unreviewed_commits` 列出之後改動過該 spec `scope` 內檔案的 commit，由新到舊排列，最多 30 筆（還有更多時 `truncated` 會告訴你）。這在任何分支上都適用，包括合併後的 `main`。`dead_globs` 是比對不到任何已追蹤或未追蹤檔案的 `scope` glob，`dead_pointers` 則是 spec 內文中以行內程式碼寫出、但實際不存在的檔案路徑。每份 spec 會得到一個 `health`：`ok`、`stale`（有未審查的 commit）或 `broken`（有失效的參照）。`--spec` 會把檢查範圍限定在指定的 id。
+
+<details>
+<summary>輸出範例</summary>
+
+```json
+{
+  "has_commits": true,
+  "specs_exist": true,
+  "counts": { "ok": 0, "stale": 1, "broken": 0 },
+  "specs": [
+    {
+      "id": "auth",
+      "spec_path": "specs/domains/auth.md",
+      "health": "stale",
+      "reviewed": "2026-10-02",
+      "anchor": "c14e5c11f4a5",
+      "anchor_date": "2026-10-02T09:12:44+08:00",
+      "anchor_state": "committed",
+      "unreviewed_count": 1,
+      "unreviewed_commits": [
+        {
+          "sha": "c0efe7b0972b",
+          "date": "2026-11-18T14:05:40+08:00",
+          "subject": "fix: unlock after password reset",
+          "files": ["src/auth/lockout.ts"]
+        }
+      ],
+      "truncated": false,
+      "dead_globs": [],
+      "dead_pointers": []
+    }
+  ]
 }
 ```
 
@@ -276,7 +336,7 @@ node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list 
 
 </details>
 
-**`index`** 會寫出依 `id` 排序、不含時間戳記的 `specs/index.json`，且只在內容變動時才改寫。隊友執行它也絕不會產生雜訊 diff。
+**`index`** 會寫出依 `id` 排序、不含時間戳記的 `specs/index.json`，且只在內容變動時才改寫。隊友執行它也絕不會產生雜訊 diff。它也會寫出 `specs/README.md`，這是一份依 domain 與 flow 分組、列出所有 spec 的地圖，在 GitHub 上打開 `specs/` 時就會顯示。兩個檔案都不包含 `reviewed`，所以確認一份 spec 只會改動該 spec 本身。如果 `specs/README.md` 是手寫的，則不會被覆寫，只會發出警告。
 
 ## 名稱由來
 

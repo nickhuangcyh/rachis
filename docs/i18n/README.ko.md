@@ -1,4 +1,4 @@
-<!-- i18n-source: README.md @ f4ce3e8838ab -->
+<!-- i18n-source: README.md @ b53241aa7289 -->
 
 # Rachis
 
@@ -21,7 +21,7 @@ agent skill을 지원하는 AI 코딩 CLI라면 Claude Code, Codex, Gemini CLI, 
 요구 사항: **Node.js 18+**와 **git**. 그 외에는 없습니다. 스크립트는 npm 의존성이 전혀 없습니다.
 
 ```bash
-# Install all five skills into your project (pick your agent when prompted)
+# Install all six skills into your project (pick your agent when prompted)
 npx skills add nickhuangcyh/rachis
 
 # Or install a single skill — every skill is self-contained
@@ -48,6 +48,8 @@ agent에게 말하기만 하면 됩니다. 다음 문구가 skill을 실행합�
 | spec이 코드와 어긋났는지 확인 | `rachis sync` |
 | 작업을 마무리하고 PR 준비 | `rachis finish` |
 | 하지 않을 작업 폐기 | `rachis finish` 후 폐기한다고 말하기 |
+| 아무도 모르는 사이 어긋난 spec 찾기 | `audit specs` |
+| 모듈 전체를 읽지 않고 이해하기 | `rachis explain <module or question>` |
 | 모호한 아이디어나 ticket 구체화 | `grill me: <idea>` |
 
 ## 대표적인 워크플로
@@ -56,15 +58,12 @@ agent에게 말하기만 하면 됩니다. 다음 문구가 skill을 실행합�
 
 ```text
 you    > rachis start: 재시도 성공 후에도 로그인 페이지에 이전 오류가 표시됨
-agent  > 분류: Small — src/auth/ 안의 컴포넌트 하나, 계약이나 불변 조건 변경 없음. 바꾸려면 "large"라고 답해 주세요.
-you    > ok
-agent  > (버그를 수정하고, 회귀 테스트를 추가하고, 테스트를 실행)
-         완료했습니다. rachis-sync로 spec을 빠르게 확인할까요?
-you    > rachis sync
-agent  > auth: 문서화된 동작을 복원하는 버그 수정 — spec 변경은 필요 없습니다.
+agent  > 분류: Small — src/auth/ 안의 컴포넌트 하나, 계약이나 불변 조건 변경 없음. 언제든 "large"라고 하면 전환합니다.
+         (버그를 수정하고, 회귀 테스트를 추가하고, 테스트를 실행)
+         spec 확인: auth — 문서화된 동작을 복원하는 버그 수정, spec 변경 없음 (reviewed → 2026-12-01).
 ```
 
-WIP 카드도, 번거로운 절차도 없습니다.
+WIP 카드도, 번거로운 절차도, 두 번째 명령도 없습니다. spec 확인은 그 자리에서 함께 실행되고, `reviewed` 갱신으로 누군가 확인했다는 사실이 기록됩니다.
 
 ### Large: 여러 세션에 걸친 기능 개발
 
@@ -90,9 +89,24 @@ agent  > (코드를 분석하고, 영향 지점과 위험 요소를 기록) … 
 you    > rachis finish
 agent  > 작업 6개 모두 완료, 테스트 통과. origin/main 기준 spec 동기화:
            reports → 갱신됨: 새 불변 조건 "내보내기에는 보는 사람이 볼 수 없는 열을 절대 포함하지 않는다"
-           storage → 변경 불필요 (내부 헬퍼만 변경)
+           storage → 변경 불필요 (내부 헬퍼만 변경, reviewed → 2026-12-01)
          .ai/wip/add-export-csv.md를 삭제했습니다.
          추천 커밋 메시지: feat(reports): export reports as CSV …
+```
+
+### 놓친 드리프트 잡아내기
+
+모든 변경이 Rachis를 거치는 것은 아닙니다. 누군가 버그를 직접 고치기도 하고, 팀원이 손으로 수정하기도 하고, 다른 도구가 코드를 건드리기도 합니다. `audit`은 그런 변경을 나중에 찾아냅니다.
+
+```text
+you    > audit specs
+agent  > spec 9개 중 2개에 조치가 필요합니다:
+           billing  stale   2026-09-14 이후 리뷰되지 않은 커밋 6개
+           auth     broken  scope glob src/session/**에 매칭되는 파일 없음 (코드가 src/identity/로 이동함)
+         billing부터 리뷰할까요?
+you    > yes
+agent  > (커밋 6개를 읽음) billing → 갱신됨: 이제 환불은 ledger API를 거침 (새 계약 포인터).
+         reviewed → 2026-12-01. 다음 변경과 함께 커밋하거나 따로 커밋하세요.
 ```
 
 ### 한 브랜치에서 여러 작업
@@ -106,7 +120,8 @@ agent  > 작업 6개 모두 완료, 테스트 통과. origin/main 기준 spec �
 ```text
 your-project/
 ├── specs/                  # 영구 — 종이처럼 얇은 Living Spec, 필요할 때 점진적으로 작성
-│   ├── index.json          #   스크립트가 생성, 직접 편집하지 않음
+│   ├── index.json          #   agent용으로 생성, 직접 편집하지 않음
+│   ├── README.md           #   사람을 위해 생성되는 맵, 직접 편집하지 않음
 │   ├── domains/            #   한 모듈의 역량 경계
 │   │   └── auth.md
 │   └── flows/              #   모듈을 가로지르는 비즈니스 흐름
@@ -127,18 +142,21 @@ your-project/
 핵심 설계 선택:
 
 - **점진적 도입.** 프로젝트 전체를 미리 스캔하지 않습니다. spec이 없는 중요한 모듈을 건드리면 `rachis-sync`가 첫 Living Spec을 만들 만한지 조심스럽게 물어봅니다.
-- **얕은 분류 체계, 생성되는 인덱스.** `specs/domains/`와 `specs/flows/`만 있습니다. 각 spec은 frontmatter에 `scope` glob과 `summary`를 선언합니다. `specs/index.json`은 자동 생성되므로 AI가 적절한 spec 1~2개를 저렴하게 찾을 수 있습니다.
+- **얕은 분류 체계, 생성되는 인덱스.** `specs/domains/`와 `specs/flows/`만 있습니다. 각 spec은 frontmatter에 `scope` glob과 `summary`를 선언합니다. `specs/index.json`은 자동 생성되므로 AI가 적절한 spec 1~2개를 저렴하게 찾을 수 있고, 사람을 위한 한 페이지짜리 맵인 `specs/README.md`도 함께 생성됩니다.
 - **하드 게이트 대신 소프트 경고.** 코드는 바뀌었는데 spec이 그대로라면, `rachis-sync`가 실제 diff를 읽고 spec을 정말 갱신해야 하는지 알려줍니다. 커밋을 막는 일은 절대 없습니다.
+- **흔적이 남는 리뷰.** "변경 불필요"를 포함한 모든 sync 판정이 spec의 `reviewed` 날짜를 갱신합니다. 이를 담은 커밋이 spec의 리뷰 지점이 되고, `audit`은 그 이후 spec의 `scope`를 변경한 모든 커밋을 나열합니다. Rachis를 거치지 않은 드리프트도 사라지지 않고 나중에 드러나며, agent는 spec이 오래되어 신뢰하기 전에 코드와 대조해야 하는 때를 알 수 있습니다.
+- **코드가 말해 주지 못하는 것만 저장하고, 나머지는 필요할 때 도출.** spec에는 경계, 불변 조건, 계약, 결정을 담습니다. 사람이 *어떻게* 동작하는지 알아야 할 때는 `rachis-explain`이 spec과 현재 코드로부터 설명을 생성하며, 이를 저장하지 않으므로 오래될 일이 없습니다.
 
-## 다섯 가지 skill
+## 여섯 가지 skill
 
 | Skill | 역할 | 스크립트 포함? |
 | :--- | :--- | :---: |
 | **`rachis-grill`** | 독립적으로 쓰는 요구사항/설계 심문관. 라운드당 핵심 질문은 최대 2~3개, 질문 전에 코드를 먼저 조사하고, 모순을 드러내며, 명확해지는 즉시 멈춥니다. | — |
-| **`rachis-start`** | 단일 진입점. 영향 범위를 평가해 **Small**(테스트와 함께 바로 처리) 또는 **Large**(WIP 카드를 만들고 요구사항 분석 진행)를 제안합니다. 확정하거나 뒤집는 것은 사용자의 몫입니다. | ✓ |
+| **`rachis-start`** | 단일 진입점. 영향 범위를 평가합니다. **Small**은 바로 시작하고(테스트와 함께) 마지막에 그 자리에서 spec 확인을 합니다. **Large**는 사용자의 OK를 기다린 뒤 WIP 카드를 만들고 요구사항 분석을 진행합니다. 어느 쪽이든 한마디로 뒤집을 수 있습니다. | ✓ |
 | **`rachis-next`** | 진행 중인 모든 WIP 카드를 (브랜치와 무관하게) 최근 순으로 나열하고, 가장 유력한 카드를 제안합니다. 현재 브랜치에서 작업하던 카드, 없으면 가장 최근에 건드린 카드입니다. 해당 카드와 관련 spec만 불러와 한 단계 진행합니다. 카드를 일시 중지할 수도 있습니다. | ✓ |
-| **`rachis-sync`** | 인덱스를 재생성하고, 변경된 파일을 spec에 매핑하며, 실제 `git diff`를 바탕으로 드리프트를 판단합니다. 결과는 "spec 변경 불필요" 또는 최소한의 수정 제안입니다. spec이 없는 중요한 모듈에는 첫 spec을 제안합니다. | ✓ |
+| **`rachis-sync`** | 인덱스와 맵을 재생성하고, 변경된 파일을 spec에 매핑하며, 실제 `git diff`와 spec의 마지막 리뷰 이후 커밋을 바탕으로 드리프트를 판단합니다. 결과는 "spec 변경 불필요" 또는 최소한의 수정 제안이며, spec의 `reviewed` 날짜에 기록됩니다. 죽은 glob과 포인터를 고칩니다. spec이 없는 중요한 모듈에는 첫 spec을 제안합니다. `audit specs`를 요청하면 오래되었거나 깨진 spec을 모두 나열하고 하나씩 최신 상태로 따라잡게 합니다. | ✓ |
 | **`rachis-finish`** | 체크리스트와 테스트를 검증하고, 이 작업의 변경분만을 기준으로 spec을 동기화하며(오래 유지할 결정을 카드에서 spec으로 옮김), 카드를 삭제하고, commit/PR 요약 초안을 작성합니다. 작업을 포기할 수도 있습니다. | ✓ |
+| **`rachis-explain`** | 사람을 위한 읽기 전용 설명. 모듈의 spec에서 시작해 `audit`으로 spec을 신뢰할 수 있는지 확인하고, 코드를 읽은 뒤 목적, 진입점, 주요 흐름, 불변 조건과 이를 지키는 테스트, 핵심 결정을 설명합니다. 마지막에 **spec 확인**으로 spec/코드 불일치를 나열합니다. 파일은 절대 쓰지 않습니다. | ✓ |
 
 Large 작업은 다섯 단계를 거치며, 각 단계는 WIP 카드에 기록됩니다.
 
@@ -154,6 +172,8 @@ Living Spec은 **의도적으로 종이처럼 얇게** 유지됩니다. `rachis-
 - **금지 사항:** 내부 함수/클래스/private 메서드 이름, 단계별 알고리즘이나 제어 흐름, 붙여 넣은 코드, 전체 DB 스키마나 전체 타입 정의. 대신 파일을 가리키세요(`src/auth/types.ts`).
 - **현재 시제만 사용.** 제자리에서 다시 쓰고, 더 이상 사실이 아닌 내용은 삭제합니다. 이력은 git에 남아 있습니다.
 - **불변 조건은 테스트되어야 한다.** 각 불변 조건에는 이를 지키는 테스트를 명시하는 것이 이상적입니다.
+- **포인터는 검증 가능해야 한다.** 파일 포인터는 프로젝트 루트 기준 상대 경로를 인라인 코드로 작성합니다. `audit`은 더 이상 어떤 파일과도 매칭되지 않는 포인터와 `scope` glob을 표시합니다.
+- **`reviewed`는 마지막 확인을 기록한다.** skill은 sync 판정 때마다 이 값을 설정합니다. 실제로 코드를 확인하지 않고 직접 올리지 마세요.
 
 ```markdown
 ---
@@ -163,6 +183,7 @@ summary: "Authenticates users and manages sessions and lockout."
 scope:
   - "src/auth/**"
   - "src/middleware/require-auth.*"
+reviewed: 2026-11-30
 ---
 
 # Auth
@@ -199,11 +220,11 @@ Rachis는 네 가지 구체적인 문제를 겨냥합니다.
 1. **썩어가는 기능 폴더는 이제 그만.** 티켓은 수명이 짧고, 시스템 역량(domain과 flow)은 수명이 깁니다. spec은 역량 단위로 정리되어 제자리에서 갱신되며, 날짜나 번호별로 쌓이지 않습니다.
 2. **작은 변경에 무거운 프로세스는 없다.** 하나의 진입점이 작업을 `Small`과 `Large` 두 단계로만 분류합니다.
 3. **git 브랜치에 묶이지 않는다.** 하나의 브랜치에 진행 중인 작업을 여러 개 둘 수 있고, 어느 작업이든, 어떤 순서로든, 어느 세션에서든 진행할 수 있습니다.
-4. **spec과 코드의 어긋남을 줄인다.** 구현의 진실은 코드와 테스트가 담습니다. Markdown은 종이처럼 얇은 *Living Spec*으로 줄어들고, 결정론적 스크립트와 LLM 판단 단계로 정합성이 유지됩니다.
+4. **spec과 코드의 어긋남을 줄인다.** 구현의 진실은 코드와 테스트가 담습니다. Markdown은 종이처럼 얇은 *Living Spec*으로 줄어들고, 결정론적 스크립트와 LLM 판단 단계로 정합성이 유지되며, 리뷰 기록 덕분에 건너뛴 sync도 나중에 드러납니다.
 
 ## 트레이드오프 (의도된 설계)
 
-- **강제보다 규율.** 드리프트 감지는 CI 게이트가 아닌 소프트 경고입니다. 동기화 상태를 유지하려면 PR 전에 `rachis-sync` / `rachis-finish`를 실행해야 합니다. 선택적인 CI 게이트 모드는 추후 추가될 수 있습니다.
+- **강제보다 규율.** 드리프트 감지는 CI 게이트가 아닌 소프트 경고입니다. 동기화 상태를 유지하려면 PR 전에 `rachis-sync` / `rachis-finish`(또는 그 자리에서 동기화하는 Small `rachis-start`)를 실행해야 합니다. 그렇다고 건너뛴 것이 사라지지는 않습니다. `audit`은 확인할 때마다 이를 나열하고, `rachis-start` / `rachis-next`는 오래된 spec을 불러올 때 이를 표시합니다. 선택적인 CI 게이트 모드는 추후 추가될 수 있습니다.
 - **경로 수준 매핑.** `scope`는 AST 분석이 아니라 파일 경로 glob을 사용합니다. 어떤 언어에서든 동작하고 의존성도 필요 없지만, 그것만으로는 리팩터링과 동작 변경을 구분할 수 없습니다. 그 판단은 `rachis-sync`에서 실제 `git diff`를 읽는 LLM에게 맡깁니다.
 - **의도적으로 얇게.** Rachis는 빠짐없는 문서를 생성하지 않습니다. 완전한 API 레퍼런스가 필요하다면 코드에서 생성하세요.
 
@@ -212,8 +233,9 @@ Rachis는 네 가지 구체적인 문제를 겨냥합니다.
 skill이 대신 호출해 주지만, 직접 실행할 수도 있습니다. Node 18+와 ESM만 있으면 되고 의존성은 없습니다. 출력은 항상 stdout의 JSON이며, 오류는 stderr로 출력되고 0이 아닌 종료 코드를 반환합니다.
 
 ```bash
-node rachis-tool.mjs index  [--root <dir>]                              # regenerate specs/index.json
+node rachis-tool.mjs index  [--root <dir>]                              # regenerate specs/index.json + specs/README.md
 node rachis-tool.mjs diff   [--root <dir>] [--base <ref>] [--task <id>]  # map changes → specs
+node rachis-tool.mjs audit  [--root <dir>] [--spec <id>[,<id>...]]       # spec health: unreviewed commits, dead refs
 node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```
 
@@ -237,6 +259,44 @@ node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list 
   "uncovered_files": ["src/utils/date.ts"],
   "changed_specs": [],
   "out_of_task_files": []
+}
+```
+
+</details>
+
+**`audit`**은 각 spec의 상태를 점검합니다. spec의 리뷰 지점은 spec 파일을 마지막으로 건드린 커밋입니다(커밋되지 않은 편집은 "지금 리뷰 중"으로 간주합니다). `unreviewed_commits`는 그 이후 spec의 `scope`에 속한 파일을 변경한 커밋을 최신순으로 최대 30개까지 나열합니다(더 있으면 `truncated`로 알 수 있습니다). 병합 후의 `main`을 포함해 어떤 브랜치에서든 동작합니다. `dead_globs`는 추적 중이거나 추적되지 않은 어떤 파일과도 매칭되지 않는 `scope` glob이고, `dead_pointers`는 spec 본문의 인라인 코드 파일 경로 중 존재하지 않는 것입니다. 각 spec에는 `ok`, `stale`(리뷰되지 않은 커밋 있음), `broken`(죽은 참조 있음) 중 하나의 `health`가 매겨집니다. `--spec`을 주면 지정한 id만 점검합니다.
+
+<details>
+<summary>출력 예시</summary>
+
+```json
+{
+  "has_commits": true,
+  "specs_exist": true,
+  "counts": { "ok": 0, "stale": 1, "broken": 0 },
+  "specs": [
+    {
+      "id": "auth",
+      "spec_path": "specs/domains/auth.md",
+      "health": "stale",
+      "reviewed": "2026-10-02",
+      "anchor": "c14e5c11f4a5",
+      "anchor_date": "2026-10-02T09:12:44+08:00",
+      "anchor_state": "committed",
+      "unreviewed_count": 1,
+      "unreviewed_commits": [
+        {
+          "sha": "c0efe7b0972b",
+          "date": "2026-11-18T14:05:40+08:00",
+          "subject": "fix: unlock after password reset",
+          "files": ["src/auth/lockout.ts"]
+        }
+      ],
+      "truncated": false,
+      "dead_globs": [],
+      "dead_pointers": []
+    }
+  ]
 }
 ```
 
@@ -276,7 +336,7 @@ node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list 
 
 </details>
 
-**`index`**는 `specs/index.json`을 `id` 순으로 정렬해 타임스탬프 없이 기록하며, 내용이 바뀔 때만 다시 씁니다. 팀원이 실행해도 불필요한 diff가 생기지 않습니다.
+**`index`**는 `specs/index.json`을 `id` 순으로 정렬해 타임스탬프 없이 기록하며, 내용이 바뀔 때만 다시 씁니다. 팀원이 실행해도 불필요한 diff가 생기지 않습니다. 또한 모든 spec을 domain과 flow로 묶은 맵인 `specs/README.md`도 기록하며, GitHub에서 `specs/`를 열면 이 파일이 표시됩니다. 두 파일 모두 `reviewed`를 포함하지 않으므로 spec을 확인해도 해당 spec 파일만 바뀝니다. 직접 작성한 `specs/README.md`가 있으면 경고만 하고 그대로 둡니다.
 
 ## 이름의 의미
 

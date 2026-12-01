@@ -14,7 +14,13 @@ import {
   buildIndex,
   runIndex,
   runDiff,
+  runAudit,
   runStatus,
+  renderSpecsReadme,
+  extractPointers,
+  isPathPointer,
+  README_MARKER,
+  AUDIT_COMMIT_LIMIT,
   countTasks,
   parseArgs,
 } from '../src/rachis-tool.mjs';
@@ -249,9 +255,12 @@ describe('index', () => {
       type: 'domain',
       summary: 'auth summary',
       scope: ['src/auth/**'],
+      reviewed: null,
       path: 'specs/domains/auth.md',
     });
-    assert.ok(out.warnings.some((w) => w.includes('specs/README.md')));
+    // A hand-written specs/README.md is neither a spec nor overwritten.
+    assert.ok(out.warnings.some((w) => w.startsWith('specs/README.md: not generated')));
+    assert.equal(fs.readFileSync(path.join(root, 'specs/README.md'), 'utf8'), '# Specs\n');
     assert.ok(out.warnings.some((w) => w.includes('no-id.md')));
 
     const onDisk = JSON.parse(fs.readFileSync(path.join(root, 'specs/index.json'), 'utf8'));
@@ -285,6 +294,66 @@ describe('index', () => {
     assert.deepEqual(pay.scope, ['src/pay/**']);
     assert.ok(out.warnings.some((w) => w.startsWith('duplicate spec id "dup"')));
     assert.ok(out.warnings.some((w) => w.includes('long.md') && w.includes('soft limit')));
+  });
+
+  test('writes a grouped specs/README.md map that is byte-stable and not itself a spec', () => {
+    const root = tmpDir();
+    write(root, 'specs/domains/auth.md', spec('auth', ['src/auth/**', 'src/middleware/require-auth.*']));
+    write(root, 'specs/flows/checkout.md', '---\nid: checkout\ntype: flow\nsummary: "Cart | payment"\nscope: ["src/cart/**"]\n---\n');
+    write(root, 'specs/misc/my glossary.md', '---\nid: glossary\ntype: reference\nscope: ["docs/**"]\n---\n');
+    const first = runIndex({ root });
+    assert.equal(first.count, 3);
+    assert.equal(first.readme_path, 'specs/README.md');
+    assert.equal(first.readme_updated, true);
+    assert.equal(
+      fs.readFileSync(path.join(root, 'specs/README.md'), 'utf8'),
+      [
+        README_MARKER,
+        '',
+        '# Living Specs',
+        '',
+        "A map of this project's Living Specs. Each one is the thin, current truth for one capability:",
+        'boundaries, invariants, external contracts and key decisions. Implementation detail lives in the code.',
+        'To see which specs may be out of date, run `rachis-tool.mjs audit` (or ask your agent to "audit specs").',
+        '',
+        '## Domains',
+        '',
+        '| Spec | Summary | Scope |',
+        '| :--- | :--- | :--- |',
+        '| [auth](domains/auth.md) | auth summary | `src/auth/**`, `src/middleware/require-auth.*` |',
+        '',
+        '## Flows',
+        '',
+        '| Spec | Summary | Scope |',
+        '| :--- | :--- | :--- |',
+        '| [checkout](flows/checkout.md) | Cart \\| payment | `src/cart/**` |',
+        '',
+        '## Other',
+        '',
+        '| Spec | Summary | Scope |',
+        '| :--- | :--- | :--- |',
+        '| [glossary (reference)](misc/my%20glossary.md) | — | `docs/**` |',
+        '',
+      ].join('\n'),
+    );
+    const second = runIndex({ root });
+    assert.equal(second.readme_updated, false);
+    assert.equal(second.count, 3);
+    assert.ok(!second.warnings.some((w) => w.includes('README')));
+    assert.match(renderSpecsReadme([]), /_No specs yet\._\n$/);
+  });
+
+  test('reads `reviewed` but keeps it out of index.json and specs/README.md', () => {
+    const root = tmpDir();
+    write(root, 'specs/domains/auth.md', spec('auth', ['src/auth/**']));
+    runIndex({ root });
+    const indexBefore = fs.readFileSync(path.join(root, 'specs/index.json'), 'utf8');
+    write(root, 'specs/domains/auth.md', spec('auth', ['src/auth/**'], 'reviewed: 2026-12-01\n'));
+    const out = runIndex({ root });
+    assert.equal(out.specs[0].reviewed, '2026-12-01');
+    assert.equal(out.updated, false);
+    assert.equal(out.readme_updated, false);
+    assert.equal(fs.readFileSync(path.join(root, 'specs/index.json'), 'utf8'), indexBefore);
   });
 });
 
@@ -436,6 +505,17 @@ describe('diff', () => {
     assert.throws(() => runDiff({ root }), /not a git work tree/);
   });
 
+  test('ignores the generated specs/README.md and index.json', () => {
+    const root = seededRepo();
+    write(root, 'specs/domains/billing.md', spec('billing', ['src/billing/**']));
+    const idx = runIndex({ root });
+    assert.equal(idx.updated, true);
+    assert.equal(idx.readme_updated, true);
+    const out = runDiff({ root });
+    assert.deepEqual(out.changed_files, ['specs/domains/billing.md']);
+    assert.deepEqual(out.changed_specs, ['specs/domains/billing.md']);
+  });
+
   test('--task limits the diff to the card scope and reports the rest', () => {
     const root = seededRepo();
     write(root, '.ai/wip/fix-login.md', card('fix-login', 'scope: ["src/auth/**"]\n'));
@@ -464,6 +544,189 @@ describe('diff', () => {
     assert.deepEqual(out.drift_candidates.map((d) => d.id), ['checkout']);
     assert.ok(out.warnings[0].includes('has no scope'));
     assert.throws(() => runDiff({ root, task: 'missing' }), /unknown task: missing/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// audit
+// ---------------------------------------------------------------------------
+
+const AUTH_SCOPE = ['src/auth/**', 'src/middleware/require-auth.*'];
+
+/** seededRepo() plus files for every scope glob, so both specs start out healthy. */
+function auditRepo() {
+  const root = seededRepo();
+  write(root, 'src/middleware/require-auth.ts', 'x\n');
+  write(root, 'src/payment/pay.ts', 'x\n');
+  commitAll(root, 'fill scopes');
+  return root;
+}
+
+describe('audit', () => {
+  test('a repo whose specs were touched after their code is healthy; empty scopes are dead globs', () => {
+    const seeded = seededRepo();
+    const broken = runAudit({ root: seeded });
+    assert.deepEqual(broken.counts, { ok: 0, stale: 0, broken: 2 });
+    assert.deepEqual(
+      broken.specs.map((s) => [s.id, s.dead_globs]),
+      [
+        ['auth', ['src/middleware/require-auth.*']],
+        ['checkout', ['src/payment/**']],
+      ],
+    );
+
+    const root = auditRepo();
+    const out = runAudit({ root });
+    assert.equal(out.has_commits, true);
+    assert.equal(out.specs_exist, true);
+    // 'fill scopes' changed scoped code after the seed commit touched the specs.
+    assert.deepEqual(out.counts, { ok: 0, stale: 2, broken: 0 });
+    const auth = out.specs[0];
+    assert.equal(auth.anchor_state, 'committed');
+    assert.match(auth.anchor, /^[0-9a-f]{12}$/);
+    assert.ok(Date.parse(auth.anchor_date));
+    assert.deepEqual(auth.unreviewed_commits.map((c) => [c.subject, c.files]), [
+      ['fill scopes', ['src/middleware/require-auth.ts']],
+    ]);
+  });
+
+  test('flags scope changes committed after the spec was last touched, until the spec is touched again', () => {
+    const root = auditRepo();
+    write(root, 'specs/domains/auth.md', spec('auth', AUTH_SCOPE, 'reviewed: 2026-11-01\n'));
+    write(root, 'specs/flows/checkout.md', spec('checkout', ['src/cart/**', 'src/payment/**'], 'reviewed: 2026-11-01\n'));
+    commitAll(root, 'review specs');
+    assert.deepEqual(runAudit({ root }).counts, { ok: 2, stale: 0, broken: 0 });
+
+    write(root, 'src/auth/login.ts', 'export const login = 2;\n');
+    commitAll(root, 'fix: login edge case');
+    write(root, 'src/utils/date.ts', 'export const date = 2;\n'); // uncovered: no spec impact
+    commitAll(root, 'chore: date');
+    let out = runAudit({ root });
+    assert.deepEqual(out.counts, { ok: 1, stale: 1, broken: 0 });
+    const auth = out.specs.find((s) => s.id === 'auth');
+    assert.equal(auth.health, 'stale');
+    assert.equal(auth.reviewed, '2026-11-01');
+    assert.equal(auth.unreviewed_count, 1);
+    assert.equal(auth.truncated, false);
+    assert.deepEqual(auth.unreviewed_commits.map((c) => [c.subject, c.files]), [
+      ['fix: login edge case', ['src/auth/login.ts']],
+    ]);
+
+    // An uncommitted spec edit means the spec is being reviewed right now.
+    write(root, 'specs/domains/auth.md', spec('auth', AUTH_SCOPE, 'reviewed: 2026-12-01\n'));
+    out = runAudit({ root, specs: ['auth'] });
+    assert.deepEqual(
+      [out.specs[0].anchor_state, out.specs[0].health, out.specs[0].anchor, out.specs[0].reviewed],
+      ['uncommitted', 'ok', null, '2026-12-01'],
+    );
+
+    commitAll(root, 'docs(specs): auth reviewed');
+    out = runAudit({ root });
+    assert.deepEqual(out.counts, { ok: 2, stale: 0, broken: 0 });
+  });
+
+  test('a review on one branch does not hide unreviewed work merged from another', () => {
+    const root = auditRepo();
+    write(root, 'specs/domains/auth.md', spec('auth', AUTH_SCOPE, 'reviewed: 2026-11-01\n'));
+    commitAll(root, 'review auth');
+    git(root, 'checkout', '-q', '-b', 'feature');
+    write(root, 'src/auth/login.ts', 'export const login = 3;\n');
+    commitAll(root, 'feat: unreviewed login change');
+    git(root, 'checkout', '-q', 'main');
+    write(root, 'specs/domains/auth.md', spec('auth', AUTH_SCOPE, 'reviewed: 2026-11-02\n'));
+    commitAll(root, 'review auth again');
+    git(root, 'merge', '-q', '--no-ff', '-m', 'merge feature', 'feature');
+
+    const auth = runAudit({ root, specs: ['auth'] }).specs[0];
+    assert.equal(auth.health, 'stale');
+    assert.deepEqual(auth.unreviewed_commits.map((c) => c.subject), ['feat: unreviewed login change']);
+  });
+
+  test('reports dead file pointers and globs that no longer match any file', () => {
+    const root = auditRepo();
+    const body = [
+      '## 2. Invariants',
+      '- Lockout after 5 failures. — `tests/auth/lockout.test.ts`',
+      '## 3. External Contracts',
+      '- **Code pointers**: `src/auth/login.ts:12`, `src/auth/sub/token.ts#L3-L9`, `src/auth/missing.ts`, `src/auth/`, `src/gone/`',
+      '- **Routes and events**: `POST /api/login`, `/api/logout`, `user.locked`, `application/json`',
+      '- Not pointers: `src/auth/**`, `src/<id>/x.ts`, `https://example.com/a.md`, `a, b/c.ts`',
+      '<!-- `src/in-comment.ts` -->',
+      '```text',
+      'src/in-fence.ts `src/in-fence.ts`',
+      '```',
+    ].join('\n');
+    write(root, 'specs/domains/auth.md', spec('auth', AUTH_SCOPE) + body + '\n');
+    commitAll(root, 'auth pointers');
+
+    let auth = runAudit({ root, specs: ['auth'] }).specs[0];
+    assert.equal(auth.health, 'broken');
+    assert.deepEqual(auth.dead_globs, []);
+    assert.deepEqual(auth.dead_pointers, ['src/auth/missing.ts', 'src/gone/', 'tests/auth/lockout.test.ts']);
+
+    // Moving the module away (not even committed yet) kills the glob and the pointers into it.
+    fs.renameSync(path.join(root, 'src/auth'), path.join(root, 'src/identity'));
+    auth = runAudit({ root, specs: ['auth'] }).specs[0];
+    assert.deepEqual(auth.dead_globs, ['src/auth/**']);
+    assert.ok(auth.dead_pointers.includes('src/auth/login.ts'));
+    assert.ok(auth.dead_pointers.includes('src/auth/'));
+  });
+
+  test('path pointer heuristics favour precision', () => {
+    for (const yes of ['src/a.ts', 'app/[id]/page.tsx', 'src/(group)/+page.svelte', '.github/workflows/ci.yml', 'config/.eslintrc', 'src/auth/', '../shared/x.go']) {
+      assert.equal(isPathPointer(yes), true, yes);
+    }
+    for (const no of ['a.ts', 'src/auth', '/api/login', 'GET /x', 'src/*.ts', 'src/<id>.ts', 'http://x/y.md', 'text/csv', '~/x/y.md', 'C:/x/y.ts']) {
+      assert.equal(isPathPointer(no), false, no);
+    }
+    assert.deepEqual(extractPointers('`b/c.md` and `a/b.ts:10-20` and `a/b.ts`'), ['a/b.ts', 'b/c.md']);
+  });
+
+  test('caps the listed commits, newest first, and filters by --spec', () => {
+    assert.equal(AUDIT_COMMIT_LIMIT, 30);
+    const root = auditRepo();
+    for (let i = 0; i < 2; i++) {
+      write(root, 'src/cart/cart.ts', `export const cart = ${i};\n`);
+      commitAll(root, `cart ${i}`);
+    }
+    const out = runAudit({ root, specs: ['checkout'], limit: 2 });
+    assert.deepEqual(out.specs.map((s) => s.id), ['checkout']);
+    const c = out.specs[0];
+    // 'fill scopes' (src/payment/pay.ts) + 2 cart commits
+    assert.equal(c.unreviewed_count, 3);
+    assert.deepEqual(c.unreviewed_commits.map((x) => x.subject), ['cart 1', 'cart 0']);
+    assert.equal(c.truncated, true);
+    assert.throws(() => runAudit({ root, specs: ['nope'] }), /unknown spec id: nope/);
+  });
+
+  test('--root inside a monorepo package only sees that package', () => {
+    const repo = initRepo();
+    write(repo, 'packages/api/specs/domains/users.md', spec('users', ['src/users/**']));
+    write(repo, 'packages/api/src/users/u.ts', 'x\n');
+    write(repo, 'packages/web/src/page.ts', 'x\n');
+    commitAll(repo, 'seed');
+    write(repo, 'packages/api/src/users/u.ts', 'y\n');
+    write(repo, 'packages/web/src/page.ts', 'y\n');
+    commitAll(repo, 'touch both packages');
+    const users = runAudit({ root: path.join(repo, 'packages/api') }).specs[0];
+    assert.deepEqual(users.unreviewed_commits.map((c) => c.files), [['src/users/u.ts']]);
+    assert.deepEqual(users.dead_globs, []);
+  });
+
+  test('works before the first commit, without specs, and throws outside git', () => {
+    const root = initRepo();
+    assert.deepEqual(runAudit({ root }), {
+      has_commits: false,
+      specs_exist: false,
+      counts: { ok: 0, stale: 0, broken: 0 },
+      specs: [],
+    });
+    write(root, 'specs/domains/auth.md', spec('auth', ['src/auth/**']));
+    write(root, 'src/auth/a.ts', 'x\n');
+    const out = runAudit({ root });
+    assert.equal(out.has_commits, false);
+    assert.deepEqual([out.specs[0].anchor_state, out.specs[0].health], ['no-commits', 'ok']);
+    assert.throws(() => runAudit({ root: tmpDir() }), /not a git work tree/);
   });
 });
 
@@ -644,6 +907,14 @@ describe('CLI', () => {
     assert.equal(diff.status, 0, diff.stderr);
     assert.deepEqual(JSON.parse(diff.stdout).drift_candidates.map((d) => d.id), ['auth']);
 
+    const audit = runCli(['audit', '--root', root, '--spec', 'auth']);
+    assert.equal(audit.status, 0, audit.stderr);
+    assert.deepEqual(JSON.parse(audit.stdout).specs.map((s) => s.id), ['auth']);
+
+    const unknownSpec = runCli(['audit', '--root', root, '--spec', 'nope']);
+    assert.equal(unknownSpec.status, 2);
+    assert.match(unknownSpec.stderr, /unknown spec id: nope/);
+
     const status = runCli(['status'], root);
     assert.equal(status.status, 0, status.stderr);
     const st = JSON.parse(status.stdout);
@@ -686,10 +957,16 @@ describe('CLI', () => {
       root: '/x',
       base: 'origin/main',
       task: null,
+      specs: [],
       allRefs: false,
       help: false,
     });
     assert.deepEqual(parseArgs(['diff', '--task=add-x']).task, 'add-x');
+    assert.deepEqual(parseArgs(['audit', '--spec', 'auth, checkout', '--spec=billing']).specs, [
+      'auth',
+      'checkout',
+      'billing',
+    ]);
     assert.equal(parseArgs(['status', '--all-refs']).allRefs, true);
   });
 });
@@ -741,7 +1018,14 @@ describe('sync-dist', () => {
   test('every skill has a SKILL.md with name matching its folder and a description', () => {
     const skillsDir = path.join(REPO_ROOT, 'skills');
     const names = fs.readdirSync(skillsDir).filter((n) => fs.statSync(path.join(skillsDir, n)).isDirectory());
-    assert.deepEqual(names.sort(), ['rachis-finish', 'rachis-grill', 'rachis-next', 'rachis-start', 'rachis-sync']);
+    assert.deepEqual(names.sort(), [
+      'rachis-explain',
+      'rachis-finish',
+      'rachis-grill',
+      'rachis-next',
+      'rachis-start',
+      'rachis-sync',
+    ]);
     for (const name of names) {
       const fm = parseFrontmatter(fs.readFileSync(path.join(skillsDir, name, 'SKILL.md'), 'utf8'));
       assert.ok(fm, `${name}/SKILL.md has no frontmatter`);

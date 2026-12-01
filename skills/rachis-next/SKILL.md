@@ -13,6 +13,7 @@ This skill ships `scripts/rachis-tool.mjs` (Node 18+, zero dependencies). Resolv
 
 ```bash
 node "<skill-dir>/scripts/rachis-tool.mjs" status --root "<project-root>"
+node "<skill-dir>/scripts/rachis-tool.mjs" audit  --root "<project-root>" --spec <id>[,<id>...]
 ```
 
 - `<skill-dir>` is the folder this SKILL.md was loaded from. Most CLIs state it when the skill loads (e.g. "Base directory for this skill: …"); use that. Otherwise find it: `find . .claude .agents ~/.claude ~/.agents -path '*rachis-next/scripts/rachis-tool.mjs' 2>/dev/null | head -1`.
@@ -38,6 +39,8 @@ Run `status`. Tasks come sorted for you: active before paused, then most recent 
 
 ### 3. Load minimal context
 Read only `.ai/wip/<id>.md` and the Living Specs listed in its `related_specs` (look up their paths via `specs/index.json`). Read code only as the current stage requires.
+
+If `related_specs` is not empty, run `audit --spec <related_specs>` (leave out ids that are missing from the index; `audit` rejects unknown ids, and the card's list needs fixing in that case). A `stale` spec (commits changed its scope since it was last reviewed) or a `broken` one (dead globs or file pointers) gets a one-line note, e.g. *"`reports` spec: 3 unreviewed commits — treating it as a hint and checking the code."* Then verify its claims against the code instead of trusting them. Repairing it is `rachis-finish`'s job (or `rachis-sync`'s).
 
 If `current_branch` is not yet in the card's `branches` list, append it when you next write the card. This is what makes the card the default pick on this branch next time. (Cards without the `state`/`branches`/`scope` keys are older cards; add the keys when you first write them.)
 

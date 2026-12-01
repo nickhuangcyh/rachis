@@ -15,6 +15,7 @@ export const DIST_MAP = {
     'skills/rachis-next/scripts/rachis-tool.mjs',
     'skills/rachis-sync/scripts/rachis-tool.mjs',
     'skills/rachis-finish/scripts/rachis-tool.mjs',
+    'skills/rachis-explain/scripts/rachis-tool.mjs',
   ],
   'templates/wip-template.md': ['skills/rachis-start/references/wip-template.md'],
   'templates/living-spec-template.md': [

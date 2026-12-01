@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-01
+
+### Added
+
+- Living Specs gain an optional `reviewed: YYYY-MM-DD` frontmatter date. Skills update it on every sync verdict, including "no change needed", so each check leaves a commit behind that marks the spec's review point.
+- `rachis-tool audit [--spec <id>,...]` reports each spec's health: `unreviewed_commits` (commits that changed the spec's `scope` after the spec was last touched, capped at 30), `dead_globs` (scope globs that match no file), `dead_pointers` (inline-code file paths in the spec body that no longer exist), and `health` (`ok`, `stale` or `broken`). It catches drift that was merged without a sync, on any branch.
+- `index` also writes `specs/README.md`, a human-readable map of every spec grouped by type. A hand-written `specs/README.md` is never overwritten.
+- New skill `rachis-explain`: a read-only, spec-anchored walkthrough of a module for humans, ending with a "Spec check" of any spec/code mismatch.
+- `rachis-sync` gains an audit mode ("audit specs") and repairs dead globs and file pointers.
+
+### Changed
+
+- `rachis-start`: Small work starts right away instead of waiting for the triage to be confirmed, and ends with an inline spec check, so no separate `rachis-sync` call is needed. Large work still waits.
+- `rachis-sync` and `rachis-finish` judge each spec against the current diff plus the commits since its last review, and record the verdict in `reviewed`.
+- `rachis-start` and `rachis-next` run `audit` on the specs they load and treat a stale or broken spec as a hint to verify against the code.
+- `index` output adds `readme_path` and `readme_updated`, and its `specs` entries add `reviewed`. `specs/index.json` itself is unchanged, and `diff` ignores `specs/README.md`.
+- `rachis-tool` version is now `0.3.0`.
+
 ## [0.2.0] - 2026-11-30
 
 ### Added
@@ -40,6 +58,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Living Spec and WIP card templates.
 - `scripts/sync-dist.mjs` to keep each skill self-contained, plus a `node:test` suite.
 
-[Unreleased]: https://github.com/nickhuangcyh/rachis/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/nickhuangcyh/rachis/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/nickhuangcyh/rachis/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/nickhuangcyh/rachis/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nickhuangcyh/rachis/releases/tag/v0.1.0

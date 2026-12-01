@@ -1,6 +1,6 @@
 ---
 name: rachis-finish
-description: Closes a Rachis task. Verifies the WIP card's task checklist and the tests, syncs the Living Specs against this task's changes on the branch (moving durable decisions from the card into specs), regenerates specs/index.json, deletes .ai/wip/<task-id>.md, and outputs a closing summary with a suggested commit message and PR description. Also abandons a task that won't be done. Use when the user says a task is done, wants to wrap up, close, finish, drop or abandon a task, prepare a PR for it, or says "rachis finish".
+description: Closes a Rachis task. Verifies the WIP card's task checklist and the tests, syncs the Living Specs against this task's changes on the branch (moving durable decisions from the card into specs and recording each verdict in the spec's `reviewed` date), regenerates specs/index.json, deletes .ai/wip/<task-id>.md, and outputs a closing summary with a suggested commit message and PR description. Also abandons a task that won't be done. Use when the user says a task is done, wants to wrap up, close, finish, drop or abandon a task, prepare a PR for it, or says "rachis finish".
 ---
 
 # rachis-finish — Close Out & Clean Up
@@ -12,7 +12,7 @@ description: Closes a Rachis task. Verifies the WIP card's task checklist and th
 This skill ships `scripts/rachis-tool.mjs` (Node 18+, zero dependencies). Resolve the path **relative to the directory containing this SKILL.md**, not relative to the user's project:
 
 ```bash
-node "<skill-dir>/scripts/rachis-tool.mjs" <status|index|diff> --root "<project-root>" [--base <git-ref>] [--task <id>]
+node "<skill-dir>/scripts/rachis-tool.mjs" <status|index|diff|audit> --root "<project-root>" [--base <git-ref>] [--task <id>] [--spec <id>[,<id>...]]
 ```
 
 - `<skill-dir>` is the folder this SKILL.md was loaded from. Most CLIs state it when the skill loads (e.g. "Base directory for this skill: …"); use that. Otherwise find it: `find . .claude .agents ~/.claude ~/.agents -path '*rachis-finish/scripts/rachis-tool.mjs' 2>/dev/null | head -1`.
@@ -36,26 +36,28 @@ If the `rachis-sync` skill is installed you may follow it; otherwise apply this 
 
 1. Run `index` and relay any warnings.
 2. Find the base: `git symbolic-ref --short refs/remotes/origin/HEAD` (e.g. `origin/main`), falling back to `main`, then `master`. Run `diff --base <base> --task <id>` so committed branch work counts too, limited to the card's `scope` globs. On the default branch itself with no base difference, drop `--base`. Files in `out_of_task_files` belong to other work on this branch (often another WIP card): don't sync specs for them here; list them in one line so nothing is silently skipped, and if some clearly belong to this task, widen the card's `scope` and re-run. If the result warns the card has no `scope`, the diff covers every change on the branch: fill in `scope` first when other tasks share the branch.
-3. **Harvest durable knowledge from the card** before it disappears. Long-lived "why" decisions from sections 3 and 5 go into the relevant spec's `## 4. Key Decisions`. New or changed invariants go into `## 2. Invariants`. Contract changes go into `## 3. External Contracts` as file pointers. Transient notes (step lists, debugging logs) are dropped.
-4. For each `drift_candidates` entry, read `git diff <base>...HEAD -- <matched_files>` (plus working-tree changes) and decide:
-   - **No update**: refactor or bug fix with no change to boundaries, invariants, contracts, or decisions. Say so in one line.
-   - **Update**: propose the minimal edit, show it, and apply it after confirmation.
-5. For `synced_specs`, check quickly that the spec edits match the code.
-6. For `uncovered_files`, stay quiet unless a core business module with no spec changed meaningfully. Then offer once to draft a first spec from `references/living-spec-template.md`.
-7. If any spec changed, run `index` again.
+3. Run `audit --spec <ids>` for the specs in `drift_candidates`, `synced_specs` and the card's `related_specs`. Note each spec's `unreviewed_commits` (scope changes committed after the spec was last touched, possibly by other work) and its `dead_globs` / `dead_pointers`.
+4. **Harvest durable knowledge from the card** before it disappears. Long-lived "why" decisions from sections 3 and 5 go into the relevant spec's `## 4. Key Decisions`. New or changed invariants go into `## 2. Invariants`. Contract changes go into `## 3. External Contracts` as file pointers. Transient notes (step lists, debugging logs) are dropped.
+5. For each `drift_candidates` entry (and each `synced_specs` entry, to check the edit matches the code), read `git diff <base>...HEAD -- <matched_files>` (plus working-tree changes) and the spec's unreviewed commits (`git diff <anchor> HEAD -- <files>`; skim `git log --stat` first when there are many). Then decide:
+   - **No update**: refactor or bug fix with no change to boundaries, invariants, contracts, or decisions. Set the spec's `reviewed` frontmatter date to today directly (metadata, no confirmation needed) and say so in one line.
+   - **Update**: propose the minimal edit, including the `reviewed` bump, show it, and apply it after confirmation.
+   A bump means everything since the spec's last review was checked. If the unreviewed commits were too many to check, don't bump; report how many remain and suggest `audit specs` later.
+6. For `dead_globs` and `dead_pointers` on those specs, propose the minimal fix (point at where the code moved, or drop it) and apply after confirmation.
+7. For `uncovered_files`, stay quiet unless a core business module with no spec changed meaningfully. Then offer once to draft a first spec from `references/living-spec-template.md` (with `reviewed` set to today).
+8. If any spec changed, run `index` again.
 
-**Living Spec discipline:** aim for 80–120 lines at most (if it's longer, split it or cut detail). Never include internal function/class/private method names, step-by-step algorithms, pasted code, full schemas, or full type definitions; use file-path pointers instead. Specs describe the present: rewrite in place and delete what's no longer true.
+**Living Spec discipline:** aim for 80–120 lines at most (if it's longer, split it or cut detail). Never include internal function/class/private method names, step-by-step algorithms, pasted code, full schemas, or full type definitions; use file-path pointers instead, written as inline code relative to the project root. Specs describe the present: rewrite in place and delete what's no longer true.
 
 ### 4. Delete the card
 - Delete `.ai/wip/<id>.md`. If `.ai/wip/` is now empty, remove the empty directory too (git doesn't track empty dirs).
-- Don't commit unless the user asks. Mention that the deletion should go in the same commit/PR as the work.
+- Don't commit unless the user asks. Mention that the deletion and the spec edits (including `reviewed` bumps) should go in the same commit/PR as the work: that commit becomes each spec's new review point.
 
 ### 5. Report
 Output a short closing summary:
 
 - **Task**: id and title; completed or force-closed (and why).
 - **Tests**: the command and the result.
-- **Living Specs**: each spec created or updated (path + a one-line reason), and the specs checked that needed no change.
+- **Living Specs**: each spec created or updated (path + a one-line reason), the specs checked that needed no change (`reviewed` bumped), and any spec left with unreviewed commits.
 - **Suggested commit message** (Conventional Commits style, e.g. `feat(reports): export report as CSV`).
 - **Suggested PR description**: Why (problem), What (changes), Spec impact, Tests, Follow-ups (open questions from the card that are still unresolved).
 

@@ -5,6 +5,7 @@ summary: "One sentence: the core responsibility of this domain or flow."
 scope:
   - "src/auth/**"
   - "src/middleware/require-auth.*"
+reviewed: "YYYY-MM-DD"  # last time this spec was checked against the code; skills update it on every sync verdict
 ---
 
 # Auth
@@ -16,7 +17,10 @@ Living Spec rules (delete this comment when you write a real spec):
   pasted code, full DB schemas or full type definitions. Use file-path pointers instead (e.g. `src/auth/types.ts`).
 - Keep section headings, frontmatter keys and `type` values in English; write the body in the team's language.
 - `scope` globs are anchored at the project root: `src/auth/**` (any depth), `*.ts` (root only), `**/*.ts` (anywhere).
-- Never hand-edit specs/index.json — run `rachis-tool.mjs index`.
+- `reviewed` is updated on every sync verdict, including "no change needed". Committing that edit records the
+  check: `rachis-tool.mjs audit` lists commits that changed this spec's scope after the spec was last touched.
+- Write file pointers as inline code relative to the project root (`src/auth/types.ts`); `audit` flags dead ones.
+- Never hand-edit specs/index.json or specs/README.md — run `rachis-tool.mjs index`.
 -->
 
 ## 1. Purpose & Boundaries

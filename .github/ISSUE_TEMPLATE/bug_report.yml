@@ -12,12 +12,13 @@ body:
     attributes:
       label: Component
       options:
-        - rachis-tool.mjs (index / diff / status)
+        - rachis-tool.mjs (index / diff / audit / status)
         - rachis-start
         - rachis-next
         - rachis-sync
         - rachis-finish
         - rachis-grill
+        - rachis-explain
         - Templates / docs
         - Other
     validations:

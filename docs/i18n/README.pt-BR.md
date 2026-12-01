@@ -1,4 +1,4 @@
-<!-- i18n-source: README.md @ f4ce3e8838ab -->
+<!-- i18n-source: README.md @ b53241aa7289 -->
 
 # Rachis
 
@@ -21,7 +21,7 @@ Funciona com qualquer CLI de programação com IA que suporte agent skills: Clau
 Requisitos: **Node.js 18+** e **git**. Nada mais; o script não tem nenhuma dependência npm.
 
 ```bash
-# Install all five skills into your project (pick your agent when prompted)
+# Install all six skills into your project (pick your agent when prompted)
 npx skills add nickhuangcyh/rachis
 
 # Or install a single skill — every skill is self-contained
@@ -48,6 +48,8 @@ Não há etapa de init nem configuração. `specs/` e `.ai/wip/` aparecem na pri
 | Verificar se as specs se desviaram do código | `rachis sync` |
 | Concluir uma tarefa e preparar o PR | `rachis finish` |
 | Descartar uma tarefa que você não vai fazer | `rachis finish` e depois diga que está abandonando |
+| Encontrar specs que se desviaram sem ninguém perceber | `audit specs` |
+| Entender um módulo sem ler tudo | `rachis explain <module or question>` |
 | Lapidar uma ideia ou um ticket vago | `grill me: <idea>` |
 
 ## Fluxos de trabalho típicos
@@ -56,15 +58,12 @@ Não há etapa de init nem configuração. `specs/` e `.ai/wip/` aparecem na pri
 
 ```text
 you    > rachis start: a página de login mostra um erro antigo depois de uma nova tentativa bem-sucedida
-agent  > Triage: Small — um único componente em src/auth/, sem mudança de contrato ou invariante. Responda "large" para mudar.
-you    > ok
-agent  > (corrige o bug, adiciona um teste de regressão, roda os testes)
-         Pronto. Quer rodar o rachis-sync para uma checagem rápida de specs?
-you    > rachis sync
-agent  > auth: correção de bug que restaura o comportamento documentado — nenhuma mudança de spec necessária.
+agent  > Triage: Small — um único componente em src/auth/, sem mudança de contrato ou invariante. Diga "large" a qualquer momento para mudar.
+         (corrige o bug, adiciona um teste de regressão, roda os testes)
+         Checagem de spec: auth — correção de bug que restaura o comportamento documentado, nenhuma mudança de spec (reviewed → 2026-12-01).
 ```
 
-Sem WIP card, sem cerimônia.
+Sem WIP card, sem cerimônia, sem um segundo comando. A checagem de spec roda ali mesmo, e a atualização do `reviewed` registra que alguém olhou.
 
 ### Large: uma feature ao longo de várias sessões
 
@@ -90,9 +89,24 @@ agent  > (analisa o código, registra pontos de impacto e riscos) … Avançar p
 you    > rachis finish
 agent  > Todas as 6 tarefas concluídas, testes verdes. Sincronização de specs contra origin/main:
            reports → atualizada: novo invariante "exportações nunca incluem colunas que quem visualiza não pode ver"
-           storage → nenhuma mudança necessária (apenas um helper interno)
+           storage → nenhuma mudança necessária (apenas um helper interno; reviewed → 2026-12-01)
          Apagado .ai/wip/add-export-csv.md.
          Commit sugerido: feat(reports): export reports as CSV …
+```
+
+### Pegando o desvio que escapou
+
+Nem toda mudança passa pelo Rachis. Alguém corrige um bug direto, um colega edita à mão, outra ferramenta mexe no código. O `audit` encontra essas mudanças depois:
+
+```text
+you    > audit specs
+agent  > 2 de 9 specs precisam de atenção:
+           billing  stale   6 commits não revisados desde 2026-09-14
+           auth     broken  o glob de scope src/session/** não casa com nada (o código foi para src/identity/)
+         Revisar billing primeiro?
+you    > sim
+agent  > (lê os 6 commits) billing → atualizada: reembolsos agora passam pela API do ledger (novo ponteiro de contrato).
+         reviewed → 2026-12-01. Faça o commit junto com a sua próxima mudança, ou separado.
 ```
 
 ### Várias tarefas em uma branch
@@ -106,7 +120,8 @@ Cada card registra as branches em que foi trabalhado e, a partir da etapa 2, um 
 ```text
 your-project/
 ├── specs/                  # PERMANENTE — Living Specs finas como papel, criadas sob demanda
-│   ├── index.json          #   gerado pelo script, nunca editado à mão
+│   ├── index.json          #   gerado para agentes, nunca editado à mão
+│   ├── README.md           #   mapa gerado para humanos, nunca editado à mão
 │   ├── domains/            #   fronteira de capacidades de um módulo
 │   │   └── auth.md
 │   └── flows/              #   fluxos de negócio entre módulos
@@ -127,18 +142,21 @@ your-project/
 Principais decisões de design:
 
 - **Adoção preguiçosa.** Nada de varredura inicial do projeto inteiro. Quando você mexe em um módulo valioso sem spec, o `rachis-sync` pergunta com delicadeza se ele merece sua primeira Living Spec.
-- **Taxonomia rasa, índice gerado.** Existem apenas `specs/domains/` e `specs/flows/`. Cada spec declara globs de `scope` e um `summary` no frontmatter. O `specs/index.json` é gerado, então a IA consegue achar as 1–2 specs certas com baixo custo.
+- **Taxonomia rasa, índice gerado.** Existem apenas `specs/domains/` e `specs/flows/`. Cada spec declara globs de `scope` e um `summary` no frontmatter. O `specs/index.json` é gerado, então a IA consegue achar as 1–2 specs certas com baixo custo, e o `specs/README.md` é gerado junto como um mapa de uma página para humanos.
 - **Avisos suaves, não gates rígidos.** Quando o código muda mas a spec dele não, o `rachis-sync` lê o diff real e diz se a spec realmente precisa ser atualizada. Ele nunca bloqueia um commit.
+- **Revisões deixam rastro.** Todo veredito do sync, mesmo "nenhuma mudança necessária", atualiza a data `reviewed` da spec. O commit que a carrega vira o ponto de revisão da spec, e o `audit` lista todos os commits posteriores que mudaram o scope da spec. O desvio que passou por fora do Rachis aparece depois em vez de sumir, e o agente sabe quando uma spec está desatualizada e precisa ser conferida com o código antes de ser considerada confiável.
+- **Guarde só o que o código não diz; derive o resto sob demanda.** As specs guardam fronteiras, invariantes, contratos e decisões. Quando uma pessoa precisa do *como*, o `rachis-explain` gera um passo a passo a partir da spec e do código atual, e nunca o salva, então ele não tem como ficar desatualizado.
 
-## As cinco skills
+## As seis skills
 
 | Skill | Papel | Inclui o script? |
 | :--- | :--- | :---: |
 | **`rachis-grill`** | Interrogador independente de requisitos/design. No máximo 2–3 perguntas críticas por rodada, investiga o código antes de perguntar, expõe contradições e para assim que tudo fica claro. | — |
-| **`rachis-start`** | Ponto de entrada único. Avalia o raio de impacto e propõe **Small** (só faz, com testes) ou **Large** (cria um WIP card e roda a análise de requisitos). Você confirma ou muda a decisão. | ✓ |
+| **`rachis-start`** | Ponto de entrada único. Avalia o raio de impacto. **Small** começa na hora (com testes) e termina com uma checagem de spec embutida. **Large** espera o seu OK, depois cria um WIP card e roda a análise de requisitos. Mude qualquer um dos dois com uma palavra. | ✓ |
 | **`rachis-next`** | Lista todos os WIP cards em andamento (independente da branch), do mais recente para o mais antigo, e sugere o mais provável: o card trabalhado na branch atual ou, se não houver, o mexido mais recentemente. Carrega só esse card mais as specs relacionadas e o avança uma etapa. Também pode pausar um card. | ✓ |
-| **`rachis-sync`** | Regenera o índice, mapeia os arquivos alterados para specs e avalia o desvio a partir do `git diff` real: ou "nenhuma mudança de spec necessária", ou uma proposta de edição mínima. Oferece primeiras specs para módulos valiosos sem cobertura. | ✓ |
+| **`rachis-sync`** | Regenera o índice e o mapa, mapeia os arquivos alterados para specs e avalia o desvio a partir do `git diff` real mais os commits desde a última revisão da spec: ou "nenhuma mudança de spec necessária", ou uma proposta de edição mínima, registrada na data `reviewed` da spec. Conserta globs e ponteiros mortos. Oferece primeiras specs para módulos valiosos sem cobertura. Com `audit specs`, lista todas as specs desatualizadas ou quebradas e as coloca em dia, uma de cada vez. | ✓ |
 | **`rachis-finish`** | Verifica o checklist e os testes, sincroniza as specs apenas com as mudanças desta tarefa (movendo as decisões duradouras do card para a spec), apaga o card e rascunha o resumo do commit/PR. Também pode abandonar uma tarefa. | ✓ |
+| **`rachis-explain`** | Passo a passo somente leitura para pessoas. Parte da spec do módulo, verifica com o `audit` se dá para confiar nela, lê o código e explica o propósito, os pontos de entrada, o fluxo principal, os invariantes com seus testes e as decisões-chave. Termina com uma **Checagem de spec** que lista qualquer divergência entre spec e código. Nunca grava arquivos. | ✓ |
 
 Tarefas Large passam por cinco etapas, cada uma registrada no seu WIP card:
 
@@ -154,6 +172,8 @@ Uma Living Spec é **fina como papel de propósito**. As regras, aplicadas pelo 
 - **Proibido:** nomes de funções/classes/métodos privados internos, algoritmos passo a passo ou fluxo de controle, código colado, schemas completos de banco ou definições de tipos completas. Em vez disso, aponte para arquivos (`src/auth/types.ts`).
 - **Somente no presente.** Reescreva no lugar; apague o que não é mais verdade. O histórico fica no git.
 - **Invariantes devem ter testes.** Idealmente, cada invariante cita o teste que o protege.
+- **Ponteiros são verificáveis.** Escreva ponteiros para arquivos como código inline, relativos à raiz do projeto. O `audit` sinaliza ponteiros e globs de `scope` que não casam mais com nenhum arquivo.
+- **`reviewed` registra a última checagem.** As skills o atualizam a cada veredito de sync. Não mexa nele à mão sem conferir o código de verdade.
 
 ```markdown
 ---
@@ -163,6 +183,7 @@ summary: "Authenticates users and manages sessions and lockout."
 scope:
   - "src/auth/**"
   - "src/middleware/require-auth.*"
+reviewed: 2026-11-30
 ---
 
 # Auth
@@ -199,11 +220,11 @@ O Rachis ataca quatro dores concretas:
 1. **Chega de pastas de features apodrecendo.** Tickets têm vida curta; capacidades do sistema (domínios e fluxos) têm vida longa. As specs são organizadas por capacidade e atualizadas no lugar, nunca empilhadas por data ou número.
 2. **Nada de processo pesado para mudanças pequenas.** Um único ponto de entrada faz a triagem do trabalho em apenas dois níveis, `Small` e `Large`.
 3. **Sem amarras às branches do git.** Uma branch pode carregar várias tarefas em andamento; avance qualquer uma delas, em qualquer ordem, em qualquer sessão.
-4. **Menos desvio entre spec e código.** O código e os testes guardam a verdade da implementação. O Markdown encolhe para uma *Living Spec* fina como papel, mantida alinhada por um script determinístico mais uma etapa de julgamento do LLM.
+4. **Menos desvio entre spec e código.** O código e os testes guardam a verdade da implementação. O Markdown encolhe para uma *Living Spec* fina como papel, mantida alinhada por um script determinístico mais uma etapa de julgamento do LLM, com um rastro de revisões que torna visível depois um sync que foi pulado.
 
 ## Trade-offs (por design)
 
-- **Disciplina em vez de imposição.** A detecção de desvio é um aviso suave, não um gate de CI. Manter tudo em sincronia depende de rodar `rachis-sync` / `rachis-finish` antes dos PRs. Um modo opcional de gate em CI pode vir no futuro.
+- **Disciplina em vez de imposição.** A detecção de desvio é um aviso suave, não um gate de CI. Manter tudo em sincronia depende de rodar `rachis-sync` / `rachis-finish` (ou um `rachis-start` Small, que sincroniza ali mesmo) antes dos PRs. Mas o que é pulado não desaparece: o `audit` lista tudo sempre que você olhar, e `rachis-start` / `rachis-next` sinalizam uma spec desatualizada ao carregá-la. Um modo opcional de gate em CI pode vir no futuro.
 - **Mapeamento por caminho.** O `scope` usa globs de caminho de arquivo, não análise de AST: funciona com qualquer linguagem e não precisa de dependências, mas sozinho não distingue um refactor de uma mudança de comportamento. Esse julgamento fica a cargo do LLM, que lê o `git diff` real no `rachis-sync`.
 - **Fino por design.** O Rachis não gera documentação exaustiva. Se você precisa de referências de API completas, gere-as a partir do código.
 
@@ -212,8 +233,9 @@ O Rachis ataca quatro dores concretas:
 As skills o chamam por você, mas você também pode rodá-lo diretamente. Ele precisa de Node 18+, ESM e nenhuma dependência. A saída é sempre JSON no stdout; erros vão para o stderr com código de saída diferente de zero.
 
 ```bash
-node rachis-tool.mjs index  [--root <dir>]                              # regenerate specs/index.json
+node rachis-tool.mjs index  [--root <dir>]                              # regenerate specs/index.json + specs/README.md
 node rachis-tool.mjs diff   [--root <dir>] [--base <ref>] [--task <id>]  # map changes → specs
+node rachis-tool.mjs audit  [--root <dir>] [--spec <id>[,<id>...]]       # spec health: unreviewed commits, dead refs
 node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```
 
@@ -237,6 +259,44 @@ node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list 
   "uncovered_files": ["src/utils/date.ts"],
   "changed_specs": [],
   "out_of_task_files": []
+}
+```
+
+</details>
+
+**`audit`** verifica a saúde de cada spec. O ponto de revisão da spec é o último commit que mexeu no arquivo da spec (uma edição não commitada conta como "em revisão agora"). `unreviewed_commits` lista os commits posteriores que alteraram um arquivo no `scope` da spec, do mais recente para o mais antigo e limitados a 30 (`truncated` avisa quando há mais). Isso funciona em qualquer branch, inclusive na `main` depois de um merge. `dead_globs` são globs de `scope` que não casam com nenhum arquivo, tracked ou untracked, e `dead_pointers` são caminhos de arquivo escritos como código inline no corpo da spec que não existem. Cada spec recebe um `health` de `ok`, `stale` (commits não revisados) ou `broken` (referências mortas). `--spec` limita a verificação aos ids informados.
+
+<details>
+<summary>Exemplo de saída</summary>
+
+```json
+{
+  "has_commits": true,
+  "specs_exist": true,
+  "counts": { "ok": 0, "stale": 1, "broken": 0 },
+  "specs": [
+    {
+      "id": "auth",
+      "spec_path": "specs/domains/auth.md",
+      "health": "stale",
+      "reviewed": "2026-10-02",
+      "anchor": "c14e5c11f4a5",
+      "anchor_date": "2026-10-02T09:12:44+08:00",
+      "anchor_state": "committed",
+      "unreviewed_count": 1,
+      "unreviewed_commits": [
+        {
+          "sha": "c0efe7b0972b",
+          "date": "2026-11-18T14:05:40+08:00",
+          "subject": "fix: unlock after password reset",
+          "files": ["src/auth/lockout.ts"]
+        }
+      ],
+      "truncated": false,
+      "dead_globs": [],
+      "dead_pointers": []
+    }
+  ]
 }
 ```
 
@@ -276,7 +336,7 @@ node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list 
 
 </details>
 
-**`index`** grava `specs/index.json` ordenado por `id`, sem timestamps, e só o reescreve quando o conteúdo muda. Colegas que o rodam nunca geram diffs ruidosos.
+**`index`** grava `specs/index.json` ordenado por `id`, sem timestamps, e só o reescreve quando o conteúdo muda. Colegas que o rodam nunca geram diffs ruidosos. Ele também grava o `specs/README.md`, um mapa de todas as specs agrupadas em domínios e fluxos, que o GitHub mostra quando você abre `specs/`. Nenhum dos dois arquivos inclui `reviewed`, então confirmar uma spec só mexe na própria spec. Um `specs/README.md` escrito à mão é deixado como está, com um aviso.
 
 ## O nome
 

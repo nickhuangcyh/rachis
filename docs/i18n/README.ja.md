@@ -1,4 +1,4 @@
-<!-- i18n-source: README.md @ f4ce3e8838ab -->
+<!-- i18n-source: README.md @ b53241aa7289 -->
 
 # Rachis
 
@@ -21,7 +21,7 @@ agent skill をサポートする AI コーディング CLI であれば、Claud
 必要なもの：**Node.js 18+** と **git**。それだけです。スクリプトは npm の依存関係がゼロです。
 
 ```bash
-# Install all five skills into your project (pick your agent when prompted)
+# Install all six skills into your project (pick your agent when prompted)
 npx skills add nickhuangcyh/rachis
 
 # Or install a single skill — every skill is self-contained
@@ -48,6 +48,8 @@ agent に話しかけるだけです。次のフレーズで skill が起動し�
 | spec がコードから乖離していないか確認する | `rachis sync` |
 | タスクを仕上げて PR を準備する | `rachis finish` |
 | やらないことにしたタスクを破棄する | `rachis finish` を実行し、破棄すると伝える |
+| 誰も見ていないうちに乖離した spec を見つける | `audit specs` |
+| モジュール全体を読まずに理解する | `rachis explain <module or question>` |
 | あいまいなアイデアや ticket を詰める | `grill me: <idea>` |
 
 ## 典型的なワークフロー
@@ -56,15 +58,12 @@ agent に話しかけるだけです。次のフレーズで skill が起動し�
 
 ```text
 you    > rachis start: リトライ成功後もログインページに古いエラーが表示される
-agent  > 判定：Small — src/auth/ 内の 1 コンポーネントのみで、契約や不変条件の変更なし。上書きするなら「large」と返信してください。
-you    > ok
-agent  > （バグを修正し、回帰テストを追加して、テストを実行）
-         完了しました。rachis-sync で spec をざっとチェックしますか？
-you    > rachis sync
-agent  > auth：ドキュメント通りの振る舞いに戻すバグ修正 — spec の変更は不要です。
+agent  > 判定：Small — src/auth/ 内の 1 コンポーネントのみで、契約や不変条件の変更なし。切り替えるならいつでも「large」と言ってください。
+         （バグを修正し、回帰テストを追加して、テストを実行）
+         spec チェック：auth — ドキュメント通りの振る舞いに戻すバグ修正、spec の変更なし（reviewed → 2026-12-01）。
 ```
 
-WIP カードも、面倒な手続きもありません。
+WIP カードも、面倒な手続きも、2 つ目のコマンドもありません。spec チェックはその場で実行され、`reviewed` の更新によって誰かが確認したことが記録されます。
 
 ### Large：複数セッションにまたがる機能開発
 
@@ -90,9 +89,24 @@ agent  > （コードを分析し、影響箇所とリスクを記録）… 3-de
 you    > rachis finish
 agent  > 6 つのタスクすべて完了、テストもグリーンです。origin/main に対する spec 同期：
            reports → 更新：新しい不変条件「エクスポートには閲覧者が見られない列を決して含めない」
-           storage → 変更不要（内部ヘルパーのみ）
+           storage → 変更不要（内部ヘルパーのみ、reviewed → 2026-12-01）
          .ai/wip/add-export-csv.md を削除しました。
          コミットメッセージ案：feat(reports): export reports as CSV …
+```
+
+### すり抜けたずれを捕まえる
+
+すべての変更が Rachis を通るわけではありません。誰かがバグを直接修正したり、チームメイトが手で編集したり、別のツールがコードに手を加えたりします。`audit` はそうした変更を後から見つけ出します。
+
+```text
+you    > audit specs
+agent  > 9 個の spec のうち 2 個に対応が必要です：
+           billing  stale   2026-09-14 以降、未レビューのコミットが 6 件
+           auth     broken  scope の glob src/session/** に一致するファイルがない（コードは src/identity/ に移動）
+         まず billing をレビューしますか？
+you    > yes
+agent  > （6 件のコミットを読む）billing → 更新：返金は ledger API を経由するようになった（新しい契約ポインタ）。
+         reviewed → 2026-12-01。次の変更と一緒に、または単独でコミットしてください。
 ```
 
 ### 1 つのブランチで複数のタスク
@@ -106,7 +120,8 @@ agent  > 6 つのタスクすべて完了、テストもグリーンです。ori
 ```text
 your-project/
 ├── specs/                  # 永続 — 紙のように薄い Living Spec、必要になってから育てる
-│   ├── index.json          #   スクリプトが生成、手動編集しない
+│   ├── index.json          #   agent 向けに生成、手動編集しない
+│   ├── README.md           #   人間向けに生成されるマップ、手動編集しない
 │   ├── domains/            #   1 モジュールの機能境界
 │   │   └── auth.md
 │   └── flows/              #   モジュールをまたぐビジネスフロー
@@ -127,18 +142,21 @@ your-project/
 設計上の主な選択：
 
 - **遅延導入。** プロジェクト全体を事前にスキャンすることはありません。spec のない重要なモジュールに触れたとき、`rachis-sync` が最初の Living Spec を作るべきかどうかを控えめに尋ねます。
-- **浅い分類と生成されるインデックス。** あるのは `specs/domains/` と `specs/flows/` だけです。各 spec は frontmatter で `scope` の glob と `summary` を宣言します。`specs/index.json` は自動生成されるので、AI は該当する 1〜2 個の spec を低コストで見つけられます。
+- **浅い分類と生成されるインデックス。** あるのは `specs/domains/` と `specs/flows/` だけです。各 spec は frontmatter で `scope` の glob と `summary` を宣言します。`specs/index.json` は自動生成されるので、AI は該当する 1〜2 個の spec を低コストで見つけられます。あわせて、人間向けの 1 ページのマップとして `specs/README.md` も生成されます。
 - **ハードゲートではなくソフトな警告。** コードが変わったのに spec が変わっていない場合、`rachis-sync` は実際の diff を読み、spec を本当に更新する必要があるかを教えてくれます。コミットをブロックすることは決してありません。
+- **レビューは痕跡を残す。** 「変更不要」も含め、sync のあらゆる判定で spec の `reviewed` の日付が更新されます。それを含むコミットが spec のレビュー地点となり、`audit` はその後に spec の `scope` を変更したすべてのコミットを一覧表示します。Rachis を通らなかったずれも消えずに後から浮かび上がり、agent は spec が古くなっていて、信頼する前にコードと照らし合わせる必要があるかどうかを判断できます。
+- **コードが語れないことだけを保存し、残りは必要なときに導き出す。** spec が保持するのは境界、不変条件、契約、決定です。人間が*どのように*動くかを知りたいときは、`rachis-explain` が spec と現在のコードから解説を生成します。保存はしないので、古くなることもありません。
 
-## 5 つの skill
+## 6 つの skill
 
 | Skill | 役割 | スクリプト同梱？ |
 | :--- | :--- | :---: |
 | **`rachis-grill`** | 単体で使える要件・設計の問い詰め役。1 ラウンドにつき重要な質問は最大 2〜3 個、質問する前にコードを調査し、矛盾を浮かび上がらせ、明確になった時点ですぐに終わります。 | — |
-| **`rachis-start`** | 唯一の入口。影響範囲を評価し、**Small**（テスト付きでそのまま実施）か **Large**（WIP カードを作成し、要件分析を実施）を提案します。確定するか上書きするかはあなた次第です。 | ✓ |
+| **`rachis-start`** | 唯一の入口。影響範囲を評価します。**Small** はすぐに着手し（テスト付き）、最後にその場で spec チェックを行います。**Large** はあなたの OK を待ってから WIP カードを作成し、要件分析を実施します。どちらもひと言で上書きできます。 | ✓ |
 | **`rachis-next`** | 進行中のすべての WIP カードを（ブランチに関係なく）新しい順に一覧表示し、最も可能性の高い 1 枚を提案します。現在のブランチで作業していたカード、なければ最後に触ったカードです。そのカードと関連する spec だけを読み込んで 1 ステージ進めます。カードを一時停止することもできます。 | ✓ |
-| **`rachis-sync`** | インデックスを再生成し、変更されたファイルを spec に対応付け、実際の `git diff` からずれを判断します。結果は「spec の変更不要」か最小限の編集提案のどちらかです。spec のない重要なモジュールには最初の spec を提案します。 | ✓ |
+| **`rachis-sync`** | インデックスとマップを再生成し、変更されたファイルを spec に対応付け、実際の `git diff` と spec の最後のレビュー以降のコミットからずれを判断します。結果は「spec の変更不要」か最小限の編集提案のどちらかで、spec の `reviewed` の日付に記録されます。無効になった glob やポインタを修復します。spec のない重要なモジュールには最初の spec を提案します。`audit specs` と頼むと、古くなった spec や壊れた spec をすべて一覧表示し、1 つずつ最新の状態に追いつかせます。 | ✓ |
 | **`rachis-finish`** | チェックリストとテストを検証し、このタスクの変更だけを対象に spec を同期（長く残すべき決定をカードから spec へ移す）し、カードを削除して、commit/PR のサマリーを下書きします。タスクを破棄することもできます。 | ✓ |
+| **`rachis-explain`** | 人間向けの読み取り専用の解説。モジュールの spec から始め、`audit` で spec を信頼できるか確認したうえでコードを読み、目的、エントリーポイント、主要なフロー、不変条件とそれを守るテスト、重要な決定を説明します。最後に **spec チェック**として spec とコードの食い違いを列挙します。ファイルは一切書き込みません。 | ✓ |
 
 Large タスクは 5 つのステージを進み、それぞれが WIP カードに記録されます。
 
@@ -154,6 +172,8 @@ Living Spec は**意図的に紙のように薄く**作られています。`rac
 - **禁止事項：** 内部の関数・クラス・プライベートメソッド名、ステップごとのアルゴリズムや制御フロー、貼り付けたコード、完全な DB スキーマや完全な型定義。代わりにファイルを指し示しましょう（`src/auth/types.ts`）。
 - **現在形のみ。** その場で書き直し、もう正しくない内容は削除します。履歴は git にあります。
 - **不変条件はテストされるべき。** 各不変条件には、それを守るテストを明記するのが理想です。
+- **ポインタは検証可能に。** ファイルへのポインタは、プロジェクトルートからの相対パスをインラインコードで書きます。`audit` は、もうどのファイルにも一致しないポインタや `scope` の glob を指摘します。
+- **`reviewed` は最後の確認を記録する。** skill は sync の判定のたびにこれを設定します。実際にコードを確認せずに手で更新しないでください。
 
 ```markdown
 ---
@@ -163,6 +183,7 @@ summary: "Authenticates users and manages sessions and lockout."
 scope:
   - "src/auth/**"
   - "src/middleware/require-auth.*"
+reviewed: 2026-11-30
 ---
 
 # Auth
@@ -199,11 +220,11 @@ Rachis は 4 つの具体的な課題に取り組みます。
 1. **腐っていく機能フォルダはもう不要。** チケットは短命で、システムの機能（domain と flow）は長命です。spec は機能単位で整理されてその場で更新され、日付や番号で積み上がることはありません。
 2. **小さな変更に重いプロセスは不要。** 1 つの入口が作業を `Small` と `Large` の 2 段階だけに振り分けます。
 3. **git ブランチに縛られない。** 1 つのブランチで複数の進行中タスクを抱えられ、どのタスクでも、どの順番でも、どのセッションからでも進められます。
-4. **spec とコードのずれを減らす。** 実装の真実はコードとテストが持ちます。Markdown は紙のように薄い *Living Spec* にまで縮み、決定論的なスクリプトと LLM による判断ステップで整合性が保たれます。
+4. **spec とコードのずれを減らす。** 実装の真実はコードとテストが持ちます。Markdown は紙のように薄い *Living Spec* にまで縮み、決定論的なスクリプトと LLM による判断ステップで整合性が保たれます。さらにレビューの記録が残るので、sync を飛ばしても後から気づけます。
 
 ## トレードオフ（意図的な設計）
 
-- **強制より規律。** ずれの検出はソフトな警告であり、CI ゲートではありません。同期を保てるかどうかは、PR の前に `rachis-sync` / `rachis-finish` を実行するかにかかっています。オプションの CI ゲートモードは将来追加されるかもしれません。
+- **強制より規律。** ずれの検出はソフトな警告であり、CI ゲートではありません。同期を保てるかどうかは、PR の前に `rachis-sync` / `rachis-finish`（またはその場で同期する Small の `rachis-start`）を実行するかにかかっています。ただし、飛ばしたものが消えてしまうわけではありません。`audit` を実行すればいつでも一覧で確認でき、`rachis-start` / `rachis-next` は古くなった spec を読み込むときにそれを指摘します。オプションの CI ゲートモードは将来追加されるかもしれません。
 - **パスレベルの対応付け。** `scope` は AST 解析ではなくファイルパスの glob を使います。どんな言語でも動作し依存関係も不要ですが、それだけではリファクタリングと振る舞いの変更を区別できません。その判断は、`rachis-sync` で実際の `git diff` を読む LLM に委ねられます。
 - **意図的に薄く。** Rachis は網羅的なドキュメントを生成しません。完全な API リファレンスが必要なら、コードから生成してください。
 
@@ -212,8 +233,9 @@ Rachis は 4 つの具体的な課題に取り組みます。
 skill が代わりに呼び出してくれますが、直接実行することもできます。必要なのは Node 18+ と ESM だけで、依存関係はゼロです。出力は常に stdout への JSON で、エラーは stderr に出力され、終了コードは 0 以外になります。
 
 ```bash
-node rachis-tool.mjs index  [--root <dir>]                              # regenerate specs/index.json
+node rachis-tool.mjs index  [--root <dir>]                              # regenerate specs/index.json + specs/README.md
 node rachis-tool.mjs diff   [--root <dir>] [--base <ref>] [--task <id>]  # map changes → specs
+node rachis-tool.mjs audit  [--root <dir>] [--spec <id>[,<id>...]]       # spec health: unreviewed commits, dead refs
 node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```
 
@@ -237,6 +259,44 @@ node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list 
   "uncovered_files": ["src/utils/date.ts"],
   "changed_specs": [],
   "out_of_task_files": []
+}
+```
+
+</details>
+
+**`audit`** は各 spec の健全性をチェックします。spec のレビュー地点は、spec ファイルに最後に触れたコミットです（未コミットの編集は「いまレビュー中」とみなされます）。`unreviewed_commits` は、その後に spec の `scope` 内のファイルを変更したコミットを新しい順に最大 30 件まで列挙します（それ以上ある場合は `truncated` でわかります）。これはマージ後の `main` を含め、どのブランチでも機能します。`dead_globs` は追跡中・未追跡のどのファイルにも一致しない `scope` の glob、`dead_pointers` は spec 本文中のインラインコードのファイルパスのうち存在しないものです。各 spec には `health` として `ok`、`stale`（未レビューのコミットあり）、`broken`（無効な参照あり）のいずれかが付きます。`--spec` を指定すると、指定した id だけをチェックします。
+
+<details>
+<summary>出力例</summary>
+
+```json
+{
+  "has_commits": true,
+  "specs_exist": true,
+  "counts": { "ok": 0, "stale": 1, "broken": 0 },
+  "specs": [
+    {
+      "id": "auth",
+      "spec_path": "specs/domains/auth.md",
+      "health": "stale",
+      "reviewed": "2026-10-02",
+      "anchor": "c14e5c11f4a5",
+      "anchor_date": "2026-10-02T09:12:44+08:00",
+      "anchor_state": "committed",
+      "unreviewed_count": 1,
+      "unreviewed_commits": [
+        {
+          "sha": "c0efe7b0972b",
+          "date": "2026-11-18T14:05:40+08:00",
+          "subject": "fix: unlock after password reset",
+          "files": ["src/auth/lockout.ts"]
+        }
+      ],
+      "truncated": false,
+      "dead_globs": [],
+      "dead_pointers": []
+    }
+  ]
 }
 ```
 
@@ -276,7 +336,7 @@ node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list 
 
 </details>
 
-**`index`** は `specs/index.json` を `id` 順にソートし、タイムスタンプなしで書き出します。内容が変わったときだけ書き換えるので、チームメイトが実行しても余計な diff は生まれません。
+**`index`** は `specs/index.json` を `id` 順にソートし、タイムスタンプなしで書き出します。内容が変わったときだけ書き換えるので、チームメイトが実行しても余計な diff は生まれません。あわせて `specs/README.md` も書き出します。これはすべての spec を domain と flow に分けて並べたマップで、GitHub で `specs/` を開くと表示されます。どちらのファイルにも `reviewed` は含まれないため、spec を確認しても変更されるのはその spec 自体だけです。手書きの `specs/README.md` がある場合は、警告を出したうえでそのままにします。
 
 ## 名前の由来
 

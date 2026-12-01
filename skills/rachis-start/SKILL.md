@@ -1,6 +1,6 @@
 ---
 name: rachis-start
-description: Single entry point for starting new work in a Rachis-managed repo (specs/ Living Specs + .ai/wip/ task cards). Assesses the blast radius and triages the request as Small (implement directly, no paperwork) or Large (create a .ai/wip/<task-id>.md card and run requirements analysis). Use when the user starts, begins, or kicks off a feature, bug fix, refactor, or ticket whose scope or design is not already obvious, says "rachis start", or describes new work that has no WIP card yet. Skip it for trivial, fully specified edits (rename a variable, add a log line, wrap a call in try/catch, write a test for a named function) and just do those directly. To continue an existing WIP card, use rachis-next instead.
+description: Single entry point for starting new work in a Rachis-managed repo (specs/ Living Specs + .ai/wip/ task cards). Assesses the blast radius and triages the request as Small (implement right away with tests, then a quick inline spec sync; no paperwork) or Large (create a .ai/wip/<task-id>.md card and run requirements analysis). Use when the user starts, begins, or kicks off a feature, bug fix, refactor, or ticket whose scope or design is not already obvious, says "rachis start", or describes new work that has no WIP card yet. Skip it for trivial, fully specified edits (rename a variable, add a log line, wrap a call in try/catch, write a test for a named function) and just do those directly. To continue an existing WIP card, use rachis-next instead.
 ---
 
 # rachis-start — Single Entry Point & Triage
@@ -12,7 +12,7 @@ description: Single entry point for starting new work in a Rachis-managed repo (
 This skill ships `scripts/rachis-tool.mjs` (Node 18+, zero dependencies). Resolve the path **relative to the directory containing this SKILL.md**, not relative to the user's project:
 
 ```bash
-node "<skill-dir>/scripts/rachis-tool.mjs" <status|index|diff> --root "<project-root>" [--all-refs]
+node "<skill-dir>/scripts/rachis-tool.mjs" <status|index|diff|audit> --root "<project-root>" [--all-refs] [--spec <id>[,<id>...]]
 ```
 
 - `<skill-dir>` is the folder this SKILL.md was loaded from. Most CLIs state it when the skill loads (e.g. "Base directory for this skill: …"); use that. Otherwise find it: `find . .claude .agents ~/.claude ~/.agents -path '*rachis-start/scripts/rachis-tool.mjs' 2>/dev/null | head -1`.
@@ -25,6 +25,7 @@ node "<skill-dir>/scripts/rachis-tool.mjs" <status|index|diff> --root "<project-
 - Run `status --all-refs` to see the in-flight WIP cards, including `ids_elsewhere` (cards that only exist on other local or remote branches). If the request matches an existing card, say so and suggest `rachis-next` instead of starting a duplicate. If it matches a card on another branch, name the branch so the user can merge or check it out instead.
 - Run `index` and read the `specs` list (ids, summaries, scopes). If `exists` is `false`, the project has no Living Specs yet. That is a normal lazy-adoption cold start: don't treat it as an error and don't propose a full-project spec scan.
 - Load at most the 1–2 Living Specs whose `scope` or `summary` match the request.
+- Run `audit --spec <ids>` for those specs. If one is `stale` (commits changed its scope since it was last reviewed) or `broken` (dead globs or file pointers), say so in one line, e.g. *"`auth` spec: 4 unreviewed commits since 2026-10-02 — treating it as a hint and checking the code."* Then verify its claims against the code instead of trusting them. Don't repair the spec yet: that happens in the spec sync at the end (4a step 4 for Small, `rachis-finish` for Large).
 
 ### 2. Assess the blast radius
 Read the user's request. If needed, skim the directly relevant code (entry points, the modules named in matching specs). Determine:
@@ -32,21 +33,28 @@ Read the user's request. If needed, skim the directly relevant code (entry point
 - whether the work changes any external contract (API, events, DB schema, public types), invariant or responsibility boundary,
 - whether it needs design decisions or spans more than one sitting/person.
 
-### 3. Propose a triage level, then wait
-State the level, a one-line reason, and how to override it. Then stop and wait for the user's reply before writing any code or files. Triage is the user's call: they know the deadlines, the team context, and how much ceremony they want, none of which the code reveals. If the user already stated the level ("small fix: …", "treat this as large"), take it as given and skip the question. If you disagree strongly, say why in one line, then follow their choice.
+### 3. Propose a triage level
+State the level, a one-line reason, and how to override it. Triage is the user's call: they know the deadlines, the team context, and how much ceremony they want, none of which the code reveals. If the user already stated the level ("small fix: …", "treat this as large"), take it as given and skip the question. If you disagree strongly, say why in one line, then follow their choice.
+
+- **Small** → don't wait: announce it and start right away with 4a, e.g. *"Triage: **Small** — one component in `src/auth/`, no contract change. Say "large" any time to switch."* A round trip to confirm a small fix costs more than the fix. If the user says "large" mid-way, stop and switch to 4b.
+- **Large**, or you genuinely can't tell → stop and wait for the user's reply before writing any code or files. Large work creates a WIP card and starts with questions, so a wrong call is expensive.
 
 | Level | Typical signals |
 | :--- | :--- |
 | **Small** | Hotfix, single-point change, local refactor, copy/config tweak. One module; no contract, data-model or invariant change; obvious design. |
 | **Large** | New capability; crosses modules or specs; changes a data model, public API/event, or invariant; real design choices; multi-session or hand-off likely. |
 
-Example: *"Triage: **Large** — this adds a new export pipeline across `reports` and `storage` and changes the job schema. Reply "small" to override."*
+Example (Large): *"Triage: **Large** — this adds a new export pipeline across `reports` and `storage` and changes the job schema. Reply "small" to override."*
 
 ### 4a. Small path
 1. Restate the scope in 1–2 sentences, plus what you will *not* touch.
 2. Implement the change, add or adjust tests, and run the relevant tests.
 3. If the scope grows mid-way (contract/invariant change, second module), stop and offer to escalate to Large.
-4. Finish by suggesting `rachis-sync` (a soft spec-drift check). No WIP card is created.
+4. **Quick spec sync**, inline, so the user doesn't need a second command. Run `diff`. If `drift_candidates` and `synced_specs` are empty, say nothing about specs. Otherwise follow `rachis-sync` steps 3–5 if it's installed; if not, for each spec, read it alongside the diff and its `unreviewed_commits` (run `audit --spec` for any spec step 1 didn't cover):
+   - No boundary, invariant, contract or decision changed → set the spec's `reviewed` frontmatter date to today directly and report one line (*"auth: bug fix restoring documented behavior — no spec change (reviewed → 2026-12-01)."*).
+   - Something did change → propose the minimal spec edit plus the `reviewed` bump and apply it after confirmation.
+   - Bump only when everything since the spec's last review was checked. If the spec has more unreviewed commits than you can check now, leave `reviewed` alone and suggest `audit specs` later.
+   Run `index` if a spec's content changed. Remind the user to commit spec edits together with the code. No WIP card is created.
 
 ### 4b. Large path
 1. **Choose a task id**: a short kebab-case slug describing the outcome (`add-export-csv`, `fix-oauth-retry`, ≤ 40 chars). The id is taken if it appears in `tasks` or `ids_elsewhere` from step 1 (a teammate may have the same card on another branch, and the two would collide on merge); then append `-2`, `-3`, ... `ids_elsewhere` only sees fetched refs, so it's worth a `git fetch` first in a shared repo.
