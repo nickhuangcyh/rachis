@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Stage 1 no longer completes without asking the user. `rachis-grill` treats its recommended defaults as options to offer, not answers to adopt, stops only once the user has confirmed, and lists unconfirmed defaults as assumptions under Open questions. `rachis-start` runs at least one confirmation round on the Large path (a level stated in the prompt skips only triage) and asks before marking section 1 `(Done)`, matching `rachis-next`.
+
 ## [0.4.0] - 2026-12-02
 
 ### Added

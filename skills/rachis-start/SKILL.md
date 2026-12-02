@@ -69,11 +69,12 @@ Example (Large): *"Triage: **Large** — this adds a new export pipeline across 
    - Remove the template's HTML comment. Keep the five section headings exactly (English, numbered). Section 1 is `(In Progress)`, the rest are `(Pending)`.
 3. **Run stage 1 using the grill protocol.** If the `rachis-grill` skill is installed you may follow it; otherwise apply this compact version:
    - Investigate the code and specs before asking; never ask what you can look up.
-   - Ask **at most 2–3** critical questions per round, each with options and your recommended default.
+   - Ask **at most 2–3** critical questions per round, each with options and your recommended default. The default is an option you offer, not an answer you adopt: anything that changes what the user sees or does, or what an acceptance test checks, must be asked.
+   - Wait for the user's answers before writing section 1 as settled. Even when nothing seems open, run at least one round: summarize your understanding and the assumptions you would make, and ask the user to confirm or correct them. A level stated in the prompt skips only the triage question, not this round.
    - Call out contradictory goals and force a trade-off.
    - Prioritize data consistency, failure/retry, concurrency, security, migration, and what must never happen.
-   - Stop as soon as the problem, testable acceptance criteria, non-goals, and the relevant edge cases are clear.
-4. **Write section 1** with: Problem, Acceptance criteria, Non-goals, Edge cases & constraints, Open questions. Mark it `(Done)` and update `updated_at`. Leave `stage: 1-requirements` until the user agrees to move on.
+   - Stop once the user has confirmed the problem, testable acceptance criteria, non-goals, and the relevant edge cases.
+4. **Write section 1** with: Problem, Acceptance criteria, Non-goals, Edge cases & constraints, Open questions (list any unconfirmed assumption here, labeled as such, never inside the acceptance criteria). Summarize it in a few bullets and ask for confirmation **before** marking it `(Done)`, as `rachis-next` does for every stage. Then mark it `(Done)` and update `updated_at`. Leave `stage: 1-requirements` until the user agrees to move on.
 5. **Ask** whether to proceed to stage 2 (Technical Analysis) now. If yes, continue as `rachis-next` would: set `stage: 2-tech`, mark section 2 `(In Progress)`, and do the work. Otherwise tell the user they can resume any time with `rachis-next` (on any branch, in any session, by any teammate, since the card is committed to git).
 
 ## Rules

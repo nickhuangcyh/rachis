@@ -1,4 +1,4 @@
-<!-- i18n-source: README.md @ cb9b694403ff -->
+<!-- i18n-source: README.md @ 262f1c635822 -->
 
 # Rachis
 
@@ -154,7 +154,7 @@ Decisiones de diseño clave:
 
 | Skill | Rol | ¿Incluye el script? |
 | :--- | :--- | :---: |
-| **`rachis-grill`** | Interrogador independiente de requisitos y diseño. Como máximo 2–3 preguntas críticas por ronda, investiga el código antes de preguntar, saca a la luz contradicciones y se detiene en cuanto todo queda claro. | — |
+| **`rachis-grill`** | Interrogador independiente de requisitos y diseño. Como máximo 2–3 preguntas críticas por ronda, investiga el código antes de preguntar, saca a la luz contradicciones y nunca adopta sus propios valores por defecto sin preguntar y se detiene en cuanto lo confirmas. | — |
 | **`rachis-start`** | Punto de entrada único. Evalúa el radio de impacto. **Small** empieza de inmediato (con tests) y termina con una revisión de spec integrada. **Large** espera tu OK y luego crea una WIP card y ejecuta el análisis de requisitos. Puedes cambiar cualquiera de los dos con una palabra. | ✓ |
 | **`rachis-next`** | Lista todas las WIP cards en curso (independientemente de la rama), de la más reciente a la más antigua, y propone la más probable: la card en la que se trabajó en la rama actual o, si no, la tocada más recientemente. Carga solo esa card y sus specs relacionadas, y la avanza una etapa. También puede pausar una card. | ✓ |
 | **`rachis-sync`** | Regenera el índice y el mapa, mapea los archivos modificados a specs y evalúa el desvío a partir del `git diff` real más los commits posteriores a la última revisión de la spec: o bien «no hace falta cambiar la spec», o bien una propuesta de edición mínima, registrada en la fecha `reviewed` de la spec. Repara globs y punteros muertos. Ofrece primeras specs para módulos valiosos sin cobertura. Con `audit specs`, lista todas las specs desactualizadas o rotas y las pone al día una por una. | ✓ |
