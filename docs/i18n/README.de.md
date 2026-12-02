@@ -1,4 +1,4 @@
-<!-- i18n-source: README.md @ cb9b694403ff -->
+<!-- i18n-source: README.md @ 262f1c635822 -->
 
 # Rachis
 
@@ -156,7 +156,7 @@ Zentrale Designentscheidungen:
 
 | Skill | Rolle | Liefert das Skript mit? |
 | :--- | :--- | :---: |
-| **`rachis-grill`** | Eigenständiger Befrager für Anforderungen und Design. Höchstens 2–3 kritische Fragen pro Runde, untersucht den Code, bevor er fragt, deckt Widersprüche auf und hört auf, sobald alles klar ist. | — |
+| **`rachis-grill`** | Eigenständiger Befrager für Anforderungen und Design. Höchstens 2–3 kritische Fragen pro Runde, untersucht den Code, bevor er fragt, deckt Widersprüche auf und übernimmt nie ungefragt eigene Standardwerte und hört auf, sobald du bestätigt hast. | — |
 | **`rachis-start`** | Einziger Einstiegspunkt. Schätzt den Wirkungsradius ab. **Small** legt sofort los (mit Tests) und endet mit einem integrierten Spec-Check. **Large** wartet auf dein OK, legt dann eine WIP Card an und führt die Anforderungsanalyse durch. Beides lässt sich mit einem Wort überstimmen. | ✓ |
 | **`rachis-next`** | Listet alle laufenden WIP Cards auf (unabhängig vom Branch), die jüngste zuerst, und schlägt die wahrscheinlichste vor: die Karte, an der auf dem aktuellen Branch gearbeitet wurde, sonst die zuletzt angefasste. Lädt nur diese Karte plus die zugehörigen Specs und bringt sie eine Stufe weiter. Kann eine Karte auch pausieren. | ✓ |
 | **`rachis-sync`** | Generiert Index und Übersicht neu, ordnet geänderte Dateien den Specs zu und bewertet Drift anhand des echten `git diff` plus aller Commits seit dem letzten Review der Spec: entweder „keine Spec-Änderung nötig“ oder ein minimaler Änderungsvorschlag, festgehalten im `reviewed`-Datum der Spec. Repariert tote Globs und Verweise. Bietet erste Specs für wichtige, noch nicht abgedeckte Module an. Bei `audit specs` listet es jede veraltete oder kaputte Spec auf und bringt sie nacheinander auf den aktuellen Stand. | ✓ |

@@ -154,7 +154,7 @@ Key design choices:
 
 | Skill | Role | Ships the script? |
 | :--- | :--- | :---: |
-| **`rachis-grill`** | Standalone requirement/design interrogator. At most 2–3 critical questions per round, investigates the code before asking, surfaces contradictions, stops as soon as things are clear. | — |
+| **`rachis-grill`** | Standalone requirement/design interrogator. At most 2–3 critical questions per round, investigates the code before asking, surfaces contradictions, never adopts its own defaults without asking, and stops once you have confirmed. | — |
 | **`rachis-start`** | Single entry point. Assesses the blast radius. **Small** starts right away (with tests) and ends with an inline spec check. **Large** waits for your OK, then creates a WIP card and runs requirements analysis. Override either one with a word. | ✓ |
 | **`rachis-next`** | Lists all in-flight WIP cards (independent of branch), most recent first, and proposes the likeliest one: the card worked on in the current branch, else the most recently touched one. Loads only that card plus its related specs and advances it one stage. Can also pause a card. | ✓ |
 | **`rachis-sync`** | Regenerates the index and map, maps changed files to specs, and judges drift from the real `git diff` plus any commits since the spec's last review: either "no spec change needed" or a minimal edit proposal, recorded in the spec's `reviewed` date. Repairs dead globs and pointers. Offers first specs for valuable uncovered modules. On `audit specs`, lists every stale or broken spec and catches them up one at a time. | ✓ |
