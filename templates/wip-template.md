@@ -31,7 +31,7 @@ WIP card rules (delete this comment when you create a real card):
 - Data flow, contract changes, Living Spec impact, test strategy.
 
 ## 4. Task Breakdown (Pending)
-- [ ] Atomic, verifiable implementation steps.
+- Filled in 4-tasks: atomic, verifiable implementation steps, one `- [ ]` checkbox each.
 
 ## 5. Implementation Notes (Pending)
 - Deviations from the design, key commits, test results, pending spec-sync notes.

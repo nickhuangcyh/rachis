@@ -612,17 +612,43 @@ describe('audit', () => {
       ['fix: login edge case', ['src/auth/login.ts']],
     ]);
 
-    // An uncommitted spec edit means the spec is being reviewed right now.
+    // An uncommitted spec edit is flagged, but the review point stays at the last committed version
+    // until the edit is committed, so the unreviewed commits stay visible.
+    const committedAnchor = auth.anchor;
     write(root, 'specs/domains/auth.md', spec('auth', AUTH_SCOPE, 'reviewed: 2026-12-01\n'));
     out = runAudit({ root, specs: ['auth'] });
     assert.deepEqual(
       [out.specs[0].anchor_state, out.specs[0].health, out.specs[0].anchor, out.specs[0].reviewed],
-      ['uncommitted', 'ok', null, '2026-12-01'],
+      ['uncommitted', 'stale', committedAnchor, '2026-12-01'],
     );
+    assert.equal(out.specs[0].unreviewed_count, 1);
 
     commitAll(root, 'docs(specs): auth reviewed');
     out = runAudit({ root });
     assert.deepEqual(out.counts, { ok: 2, stale: 0, broken: 0 });
+  });
+
+  test('a second review on the same day still moves the review point (reviewed carries a time)', () => {
+    const root = auditRepo();
+    write(root, 'specs/domains/auth.md', spec('auth', AUTH_SCOPE, 'reviewed: 2026-12-02T09:15\n'));
+    commitAll(root, 'review auth');
+    write(root, 'src/auth/login.ts', 'export const login = 4;\n');
+    commitAll(root, 'refactor: login');
+    assert.equal(runAudit({ root, specs: ['auth'] }).specs[0].health, 'stale');
+
+    // Same day, later: the bump is a real edit because the time differs.
+    write(root, 'specs/domains/auth.md', spec('auth', AUTH_SCOPE, 'reviewed: 2026-12-02T16:40\n'));
+    assert.notEqual(git(root, 'status', '--porcelain', '--', 'specs/domains/auth.md').trim(), '');
+    commitAll(root, 'docs(specs): auth reviewed again');
+    const auth = runAudit({ root, specs: ['auth'] }).specs[0];
+    assert.deepEqual([auth.health, auth.reviewed, auth.unreviewed_count], ['ok', '2026-12-02T16:40', 0]);
+  });
+
+  test('a never-committed spec has no anchor and nothing unreviewed', () => {
+    const root = auditRepo();
+    write(root, 'specs/domains/billing.md', spec('billing', ['src/auth/**']));
+    const s = runAudit({ root, specs: ['billing'] }).specs[0];
+    assert.deepEqual([s.anchor_state, s.anchor, s.unreviewed_count], ['uncommitted', null, 0]);
   });
 
   test('a review on one branch does not hide unreviewed work merged from another', () => {
@@ -889,6 +915,11 @@ describe('status', () => {
     assert.deepEqual(countTasks('## Task Breakdown\n1. [x] a\n'), { done: 1, total: 1 });
     assert.deepEqual(countTasks('## 3. Design\n- [x] a\n'), { done: 0, total: 0 });
   });
+
+  test('a fresh card from the WIP template counts no tasks', () => {
+    const tpl = fs.readFileSync(path.join(REPO_ROOT, 'templates', 'wip-template.md'), 'utf8');
+    assert.deepEqual(countTasks(tpl), { done: 0, total: 0 });
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -943,6 +974,41 @@ describe('CLI', () => {
     const r5 = runCli([]);
     assert.equal(r5.status, 2);
     assert.match(r5.stderr, /Usage:/);
+  });
+
+  test('rejects options a subcommand does not use, and empty option values', () => {
+    const root = seededRepo();
+    const r1 = runCli(['status', '--root', root, '--base', 'missing-ref']);
+    assert.equal(r1.status, 2);
+    assert.match(r1.stderr, /status does not accept --base \(allowed: --root, --all-refs\)/);
+
+    const r2 = runCli(['diff', '--root', root, '--base=']);
+    assert.equal(r2.status, 2);
+    assert.match(r2.stderr, /--base requires a value/);
+
+    const r3 = runCli(['index', '--root', root, '--all-refs']);
+    assert.equal(r3.status, 2);
+    assert.match(r3.stderr, /index does not accept --all-refs/);
+
+    const r4 = runCli(['audit', '--root', root, '--task', 'x']);
+    assert.equal(r4.status, 2);
+    assert.match(r4.stderr, /audit does not accept --task/);
+  });
+
+  test('a skill name used as a subcommand points to the skill', () => {
+    const r = runCli(['finish']);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /unknown command: finish\n"finish" is a skill, not a tool subcommand: ask your agent to "rachis finish"/);
+  });
+
+  test('a missing git executable is reported as such, not as "not a git work tree"', () => {
+    const root = seededRepo();
+    const r = spawnSync(process.execPath, [TOOL, 'diff', '--root', root], {
+      encoding: 'utf8',
+      env: { ...GIT_ENV, PATH: path.join(tmpDir(), 'no-bin') },
+    });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /git executable not found on PATH/);
   });
 
   test('--help exits 0', () => {

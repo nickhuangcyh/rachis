@@ -171,7 +171,7 @@ A Living Spec is **paper-thin on purpose**. The rules, enforced by `rachis-sync`
 - **Present tense only.** Rewrite in place; delete what's no longer true. History lives in git.
 - **Invariants should be tested.** Each invariant ideally names the test that guards it.
 - **Pointers are checkable.** Write file pointers as inline code relative to the project root. `audit` flags pointers and `scope` globs that no longer match any file.
-- **`reviewed` records the last check.** Skills set it on every sync verdict. Don't bump it by hand without actually checking the code.
+- **`reviewed` records the last check.** Skills set it to the local time (`YYYY-MM-DDTHH:MM`) on every sync verdict, so a second review on the same day is still a real edit. A date-only value is still accepted. Don't bump it by hand without actually checking the code.
 
 ```markdown
 ---
@@ -262,7 +262,7 @@ node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list 
 
 </details>
 
-**`audit`** checks each spec's health. The spec's review point is the last commit that touched the spec file (an uncommitted edit counts as "being reviewed now"). `unreviewed_commits` lists the later commits that changed a file in the spec's `scope`, newest first and capped at 30 (`truncated` tells you when there are more). This works on any branch, including `main` after a merge. `dead_globs` are `scope` globs that match no tracked or untracked file, and `dead_pointers` are inline-code file paths in the spec body that don't exist. Each spec gets a `health` of `ok`, `stale` (unreviewed commits) or `broken` (dead references). `--spec` limits the check to the given ids.
+**`audit`** checks each spec's health. The spec's review point is the last commit that touched the spec file (an uncommitted edit is reported as `anchor_state: "uncommitted"`, but the review point stays at the last committed version until it is committed, so unreviewed commits never disappear). `unreviewed_commits` lists the later commits that changed a file in the spec's `scope`, newest first and capped at 30 (`truncated` tells you when there are more). This works on any branch, including `main` after a merge. `dead_globs` are `scope` globs that match no tracked or untracked file, and `dead_pointers` are inline-code file paths in the spec body that don't exist. Each spec gets a `health` of `ok`, `stale` (unreviewed commits) or `broken` (dead references). `--spec` limits the check to the given ids.
 
 <details>
 <summary>Example output</summary>

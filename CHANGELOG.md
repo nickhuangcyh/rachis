@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `audit` no longer hides unreviewed commits while a spec has uncommitted edits. The review point stays at the last committed version (`anchor_state: "uncommitted"`) until the edit is committed.
+- A second spec review on the same day now creates a new review point: skills write `reviewed` as a local timestamp (`YYYY-MM-DDTHH:MM`), so the bump is always a real edit. Date-only values remain valid.
+- A fresh WIP card no longer reports `tasks_total: 1`: the template's section 4 placeholder is no longer a checkbox.
+- `rachis-tool` rejects options a subcommand doesn't use (e.g. `status --base`) and empty values (`--base=`) with exit code 2, instead of silently ignoring them.
+- A missing `git` executable is reported as `git executable not found on PATH` instead of `not a git work tree`.
+- Typing a skill name as a subcommand (e.g. `finish`) points to the matching skill.
+
 ## [0.3.0] - 2026-12-01
 
 ### Added

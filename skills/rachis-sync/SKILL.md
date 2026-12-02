@@ -25,7 +25,7 @@ node "<skill-dir>/scripts/rachis-tool.mjs" audit --root "<project-root>" [--spec
 
 ## The review anchor
 
-Each spec has a `reviewed: YYYY-MM-DD` frontmatter date. **Every verdict updates it to today, including "no change needed".** That makes a check a real edit to the spec file. Once committed, it becomes the spec's review point: `audit` lists every later commit that changed a file in the spec's `scope` as unreviewed.
+Each spec has a `reviewed` frontmatter timestamp. **Every verdict updates it to the current local time (`YYYY-MM-DDTHH:MM`), including "no change needed".** That makes a check a real edit to the spec file, even when the spec was already reviewed earlier the same day (an older date-only `YYYY-MM-DD` value is still valid; replace it with the full timestamp on the next bump). An uncommitted bump is not a review point yet: until it is committed, `audit` reports `anchor_state: uncommitted` and still lists the commits since the last committed review. Once committed, it becomes the spec's review point: `audit` lists every later commit that changed a file in the spec's `scope` as unreviewed.
 
 So a bump means "everything since the last review was checked": the current diff **and** the spec's `unreviewed_commits`. If you couldn't check all of it, don't bump. Say how many commits are still unreviewed instead.
 
@@ -64,7 +64,7 @@ For each spec from steps 2–3, review the current diff **plus** its `unreviewed
 
 Then decide:
 
-- **No update needed**: pure refactor, rename of internals, performance work, or a bug fix that restores the documented behavior. Nothing changes in responsibility boundaries, invariants, external contracts, or key decisions. Set `reviewed` to today **directly**, without asking (it's metadata, not content), and report it in one line, e.g. *"auth: internal refactor only — no spec change needed (reviewed → 2026-12-01)."*
+- **No update needed**: pure refactor, rename of internals, performance work, or a bug fix that restores the documented behavior. Nothing changes in responsibility boundaries, invariants, external contracts, or key decisions. Set `reviewed` to the current local time (`YYYY-MM-DDTHH:MM`) **directly**, without asking (it's metadata, not content), and report it in one line, e.g. *"auth: internal refactor only — no spec change needed (reviewed → 2026-12-01)."*
 - **Update needed**: the change alters a responsibility boundary (Owns / Does NOT own), adds/changes/removes an invariant, changes an external contract (API, event, schema, public type pointer), or embodies a new key decision. Propose the **smallest possible diff** to the spec, including the `reviewed` bump, show it, and apply it only after the user confirms. If they decline, leave `reviewed` alone so the spec stays flagged.
 
 Add the `reviewed` key right after `scope` if the spec doesn't have it yet. Report every spec in a compact list: `spec id → verdict → one-line reason`. Remind the user to commit spec edits together with the code; that commit is the new review point.
@@ -75,7 +75,7 @@ For `dead_globs` and `dead_pointers` on the specs you judged, find where the cod
 ### 6. Handle uncovered files (lazy adoption)
 Be quiet by default. Skip tests, docs, configs, lockfiles, generated files, scripts, and one-off small fixes without comment. Only when the changes cluster in a **core module with real business rules and no spec**, ask once and gently:
 *"`src/billing/` has no Living Spec yet, and this change touches its core rules. Want me to draft a first ~40–80 line spec for it? (Fine to skip.)"*
-- On yes: create `specs/domains/<id>.md` (or `specs/flows/<id>.md` for a cross-module flow) from `references/living-spec-template.md`, capture only what is true now, and set `reviewed` to today.
+- On yes: create `specs/domains/<id>.md` (or `specs/flows/<id>.md` for a cross-module flow) from `references/living-spec-template.md`, capture only what is true now, and set `reviewed` to the current local time.
 - If a new file obviously belongs to an existing spec's module but falls outside its `scope`, propose widening that spec's `scope` globs instead.
 
 ### 7. Re-index
