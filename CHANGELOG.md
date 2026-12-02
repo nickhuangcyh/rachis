@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Stage 1 no longer completes without asking the user. `rachis-grill` treats its recommended defaults as options to offer, not answers to adopt, stops only once the user has confirmed, and lists unconfirmed defaults as assumptions under Open questions. `rachis-start` runs at least one confirmation round on the Large path (a level stated in the prompt skips only triage) and asks before marking section 1 `(Done)`, matching `rachis-next`.
+- `rachis-next` no longer marks a thin stage `(Done)`. The card is the source of truth: everything said in chat about a stage must already be in its section. Before asking for confirmation, the skill re-checks the section against the stage's "Done when" items and reports where the card covers each one. 2-tech now requires a verification for each risk and, on greenfield work, the stack choice with its rationale. The WIP template's section 2 hints list Approach, Impact and Risks.
 
 ## [0.4.0] - 2026-12-02
 

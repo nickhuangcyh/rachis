@@ -25,7 +25,9 @@ WIP card rules (delete this comment when you create a real card):
 - Problem statement, acceptance criteria, out-of-scope (non-goals), edge cases.
 
 ## 2. Technical Analysis (Pending)
-- Codebase impact points, existing patterns to reuse, performance/security risks.
+- Approach: existing patterns to reuse, or (greenfield) the stack choice, why, and the planned module layout.
+- Impact: each acceptance criterion → the files or modules it touches.
+- Risks: performance, security, migration, compatibility, concurrency, each with how it will be verified.
 
 ## 3. System Design (Pending)
 - Data flow, contract changes, Living Spec impact, test strategy.
