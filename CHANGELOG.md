@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-02
+
 ### Added
 
 - `rachis-tool diff --base auto` resolves the default branch (`origin/HEAD`, then `main`, then `master`); `rachis-finish` and `rachis-sync` use it instead of resolving the branch themselves.
@@ -16,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - README: non-interactive install command, restart the AI CLI after installing, commit `.agents/` and `skills-lock.json`, manual copy as a fallback, and where `rachis-tool.mjs` lives. The generated `specs/README.md` points to the real script path.
+- `rachis-tool` version is now `0.4.0`.
 
 ### Fixed
 
@@ -78,7 +81,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Living Spec and WIP card templates.
 - `scripts/sync-dist.mjs` to keep each skill self-contained, plus a `node:test` suite.
 
-[Unreleased]: https://github.com/nickhuangcyh/rachis/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/nickhuangcyh/rachis/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/nickhuangcyh/rachis/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/nickhuangcyh/rachis/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/nickhuangcyh/rachis/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nickhuangcyh/rachis/releases/tag/v0.1.0
