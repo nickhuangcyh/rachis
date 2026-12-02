@@ -5,7 +5,7 @@ summary: "One sentence: the core responsibility of this domain or flow."
 scope:
   - "src/auth/**"
   - "src/middleware/require-auth.*"
-reviewed: "YYYY-MM-DD"  # last time this spec was checked against the code; skills update it on every sync verdict
+reviewed: "YYYY-MM-DDTHH:MM"  # last time this spec was checked against the code; skills update it on every sync verdict
 ---
 
 # Auth

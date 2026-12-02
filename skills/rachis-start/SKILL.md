@@ -51,7 +51,7 @@ Example (Large): *"Triage: **Large** — this adds a new export pipeline across 
 2. Implement the change, add or adjust tests, and run the relevant tests.
 3. If the scope grows mid-way (contract/invariant change, second module), stop and offer to escalate to Large.
 4. **Quick spec sync**, inline, so the user doesn't need a second command. Run `diff`. If `drift_candidates` and `synced_specs` are empty, say nothing about specs. Otherwise follow `rachis-sync` steps 3–5 if it's installed; if not, for each spec, read it alongside the diff and its `unreviewed_commits` (run `audit --spec` for any spec step 1 didn't cover):
-   - No boundary, invariant, contract or decision changed → set the spec's `reviewed` frontmatter date to today directly and report one line (*"auth: bug fix restoring documented behavior — no spec change (reviewed → 2026-12-01)."*).
+   - No boundary, invariant, contract or decision changed → set the spec's `reviewed` frontmatter to the current local time (`YYYY-MM-DDTHH:MM`) directly and report one line (*"auth: bug fix restoring documented behavior — no spec change (reviewed → 2026-12-01)."*).
    - Something did change → propose the minimal spec edit plus the `reviewed` bump and apply it after confirmation.
    - Bump only when everything since the spec's last review was checked. If the spec has more unreviewed commits than you can check now, leave `reviewed` alone and suggest `audit specs` later.
    Run `index` if a spec's content changed. Remind the user to commit spec edits together with the code. No WIP card is created.

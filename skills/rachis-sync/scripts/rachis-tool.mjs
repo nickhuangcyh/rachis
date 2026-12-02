@@ -535,8 +535,9 @@ function git(root, args, { allowFail = false } = {}) {
       maxBuffer: 256 * 1024 * 1024,
     });
   } catch (err) {
-    if (allowFail) return null;
+    // A missing git binary is never a "soft" failure: reporting it as "not a work tree" misleads.
     if (err.code === 'ENOENT') throw new RachisError('git executable not found on PATH');
+    if (allowFail) return null;
     const stderr = (err.stderr ? String(err.stderr) : err.message).trim();
     throw new RachisError(`git ${args.join(' ')} failed: ${stderr}`);
   }
@@ -755,15 +756,14 @@ export function runAudit({ root, specs: wanted = [], limit = AUDIT_COMMIT_LIMIT 
     const unreviewed = [];
     if (hasCommits) {
       const dirty = git(root, ['status', '--porcelain', '--untracked-files=all', '--', spec.path], { allowFail: true });
-      const last = dirty && dirty.trim() ? null : git(root, ['log', '-1', '--format=%H%x1f%cI', '--', spec.path]);
-      if (!last || !last.trim()) {
-        // Edited but not committed yet (or never committed): it is being reviewed right now.
-        anchorState = 'uncommitted';
-      } else {
+      const last = git(root, ['log', '-1', '--format=%H%x1f%cI', '--', spec.path]);
+      // An uncommitted edit (possibly a review in progress) only becomes a review point once it is
+      // committed. Until then keep measuring from the last committed version so nothing is hidden.
+      anchorState = dirty && dirty.trim() ? 'uncommitted' : 'committed';
+      if (last && last.trim()) {
         const [sha, date] = last.trim().split('\x1f');
         anchor = sha;
         anchorDate = date;
-        anchorState = 'committed';
         for (const c of commitsSince(sha)) {
           const files = c.files.filter((f) => !isIgnoredForDiff(f) && !isSpecFile(f) && matchAny(f, spec.scope));
           if (files.length) unreviewed.push({ sha: c.sha.slice(0, 12), date: c.date, subject: c.subject, files });
@@ -1010,15 +1010,29 @@ Usage:
 --root defaults to the current working directory (your project root).
 All output is JSON on stdout. Errors go to stderr with a non-zero exit code.`;
 
+/** Options each subcommand accepts. Anything else is rejected instead of being silently ignored. */
+export const COMMAND_OPTIONS = {
+  index: ['--root'],
+  diff: ['--root', '--base', '--task'],
+  audit: ['--root', '--spec'],
+  status: ['--root', '--all-refs'],
+};
+
+/** Workflow steps that are skills, not tool subcommands; mistyping one gets a pointer to the skill. */
+const SKILL_COMMANDS = ['start', 'next', 'sync', 'finish', 'explain', 'grill'];
+
 export function parseArgs(argv) {
   const args = { command: null, root: null, base: null, task: null, specs: [], allRefs: false, help: false };
+  const given = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const takeValue = (name) => {
+      given.push(name);
       const eq = a.indexOf('=');
-      if (eq !== -1) return a.slice(eq + 1);
-      const v = argv[++i];
-      if (v === undefined || v.startsWith('--')) throw new RachisError(`${name} requires a value`, 2);
+      const v = eq !== -1 ? a.slice(eq + 1) : argv[++i];
+      if (v === undefined || v.trim() === '' || (eq === -1 && v.startsWith('--'))) {
+        throw new RachisError(`${name} requires a value`, 2);
+      }
       return v;
     };
     if (a === '-h' || a === '--help') args.help = true;
@@ -1027,12 +1041,29 @@ export function parseArgs(argv) {
     else if (a === '--task' || a.startsWith('--task=')) args.task = takeValue('--task');
     else if (a === '--spec' || a.startsWith('--spec=')) {
       args.specs.push(...takeValue('--spec').split(',').map((x) => x.trim()).filter(Boolean));
-    } else if (a === '--all-refs') args.allRefs = true;
-    else if (a.startsWith('-')) throw new RachisError(`unknown option: ${a}`, 2);
+    } else if (a === '--all-refs') {
+      given.push('--all-refs');
+      args.allRefs = true;
+    } else if (a.startsWith('-')) throw new RachisError(`unknown option: ${a}`, 2);
     else if (!args.command) args.command = a;
     else throw new RachisError(`unexpected argument: ${a}`, 2);
   }
+  Object.defineProperty(args, 'given', { value: [...new Set(given)], enumerable: false });
   return args;
+}
+
+function checkCommand(args) {
+  const allowed = COMMAND_OPTIONS[args.command];
+  if (!allowed) {
+    const hint = SKILL_COMMANDS.includes(args.command)
+      ? `\n"${args.command}" is a skill, not a tool subcommand: ask your agent to "rachis ${args.command}" (skill rachis-${args.command}).`
+      : '';
+    throw new RachisError(`unknown command: ${args.command}${hint}\n\n${USAGE}`, 2);
+  }
+  const bad = (args.given || []).filter((o) => !allowed.includes(o));
+  if (bad.length) {
+    throw new RachisError(`${args.command} does not accept ${bad.join(', ')} (allowed: ${allowed.join(', ')})`, 2);
+  }
 }
 
 export function main(argv) {
@@ -1040,6 +1071,7 @@ export function main(argv) {
   if (args.help || !args.command) {
     return { stdout: USAGE, exitCode: args.help ? 0 : 2, isText: true };
   }
+  checkCommand(args);
   const root = path.resolve(args.root || process.cwd());
   if (!isDir(root)) throw new RachisError(`--root is not a directory: ${root}`, 2);
 
@@ -1057,8 +1089,6 @@ export function main(argv) {
     case 'status':
       result = runStatus({ root, allRefs: args.allRefs });
       break;
-    default:
-      throw new RachisError(`unknown command: ${args.command}\n\n${USAGE}`, 2);
   }
   return { stdout: JSON.stringify(result, null, 2), exitCode: 0 };
 }
