@@ -1,4 +1,4 @@
-<!-- i18n-source: README.md @ b53241aa7289 -->
+<!-- i18n-source: README.md @ cb9b694403ff -->
 
 # Rachis
 
@@ -36,6 +36,8 @@ npx skills add nickhuangcyh/rachis --skill rachis-sync
 ```text
 > rachis start: 给月度报表页面加上 CSV 导出
 ```
+
+安装后请重启（或重新加载）你的 AI CLI 会话，让它加载新的 skill。项目级安装会写入 `.agents/skills/rachis-*` 和 `skills-lock.json`：两者都要提交，队友才能拿到相同的 skill。无法运行 `npx`，或者你的 agent 的 sandbox 无法写入那里？本仓库中每个 `skills/rachis-*` 文件夹都是自包含的，直接把你需要的文件夹复制到 agent 的 skills 目录也可以。
 
 没有 init 步骤，也不需要配置。`specs/` 和 `.ai/wip/` 会在第一次需要时自动出现。不确定你的变更是 Small 还是 Large？不必自己决定：`rachis start` 会给出建议的级别，由你确认或改选。
 
@@ -176,7 +178,7 @@ Living Spec **有意保持薄如纸**。以下规则由 `rachis-sync` 和 `rachi
 - **只用现在时。** 原地重写；不再成立的内容直接删除。历史交给 git。
 - **不变量应有测试。** 每条不变量最好注明守护它的测试。
 - **指针应可校验。** 文件指针请用行内代码写成相对于项目根目录的路径。`audit` 会标记出不再匹配任何文件的指针和 `scope` glob。
-- **`reviewed` 记录最近一次检查。** Skill 在每次 sync 得出结论时都会设置它。没有真正核对过代码，就不要手动更新它。
+- **`reviewed` 记录最近一次检查。** Skill 在每次 sync 得出结论时都会把它设置为本地时间（`YYYY-MM-DDTHH:MM`），因此同一天的第二次审查仍是一次真正的修改。仅含日期的值依然被接受。没有真正核对过代码，就不要手动更新它。
 
 ```markdown
 ---
@@ -233,7 +235,7 @@ Rachis 瞄准四个具体痛点：
 
 ## 脚本：`rachis-tool.mjs`
 
-Skill 会替你调用它，但你也可以直接运行。它需要 Node 18+、ESM，且零依赖。输出始终是 stdout 上的 JSON；错误输出到 stderr，并以非零退出码结束。
+Skill 会替你调用它，但你也可以直接运行：项目根目录下没有它的副本，请使用任一已安装 skill 文件夹中的那一份。它需要 Node 18+、ESM，且零依赖。输出始终是 stdout 上的 JSON；错误输出到 stderr，并以非零退出码结束。
 
 ```bash
 # rachis-tool.mjs ships in every skill folder, e.g. .agents/skills/rachis-sync/scripts/rachis-tool.mjs
@@ -243,7 +245,8 @@ node rachis-tool.mjs audit  [--root <dir>] [--spec <id>[,<id>...]]       # spec 
 node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```
 
-**`diff`** 会合并工作区、已暂存和未跟踪的变更，如果提供了 `--base`，还会加上 `<ref>...HEAD`。它能处理还没有任何 commit 的新仓库、重命名（新旧路径都计入）、非 ASCII 文件名，以及 `--root` 指向 monorepo 中某个 package 的情况。它总是基于内存中新生成的索引进行比对，如果磁盘上的文件已过时则报告 `index_stale`。加上 `--task <id>` 时，只有匹配该 WIP card `scope` glob 的变更会被映射，其余的列在 `out_of_task_files` 中。
+**`diff`** 会合并工作区、已暂存和未跟踪的变更，如果提供了 `--base`，还会加上 `<ref>...HEAD`。`--base auto` 会选用默认分支（依次为 `origin/HEAD`、`main`、`master`），如果都不存在则给出警告。它能处理还没有任何 commit 的新仓库、重命名（新旧路径都计入）、非 ASCII 文件名，以及 `--root` 指向 monorepo 中某个 package 的情况。它总是基于内存中新生成的索引进行比对，如果磁盘上的文件已过时则报告 `index_stale`。加上 `--task <id>` 时，只有匹配该 WIP card `scope` glob 的变更会被映射，其余的列在 `out_of_task_files` 中，而 `task_card_changed` 会告诉你 card 本身是否被修改过（需求变了、但代码还没改）。
+子命令用不到的选项（例如 `status --base`）和空值（`--base=`）会被拒绝，并以退出码 2 结束。
 
 <details>
 <summary>输出示例</summary>
@@ -268,7 +271,7 @@ node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list 
 
 </details>
 
-**`audit`** 会检查每份 spec 的健康状况。Spec 的审查点是最后一次改动该 spec 文件的 commit（未提交的修改视为"正在审查"）。`unreviewed_commits` 列出此后改动过该 spec `scope` 内文件的 commit，按从新到旧排列，最多 30 条（还有更多时 `truncated` 会提示你）。这在任何分支上都有效，包括合并后的 `main`。`dead_globs` 是匹配不到任何已跟踪或未跟踪文件的 `scope` glob，`dead_pointers` 则是 spec 正文中以行内代码写出、但实际不存在的文件路径。每份 spec 会得到一个 `health`：`ok`、`stale`（有未审查的 commit）或 `broken`（有失效的引用）。`--spec` 会把检查范围限定为指定的 id。
+**`audit`** 会检查每份 spec 的健康状况。Spec 的审查点是最后一次改动该 spec 文件的 commit（未提交的修改会报告为 `anchor_state: "uncommitted"`，但在提交之前审查点仍停留在最后一次提交的版本，因此未审查的 commit 绝不会消失）。`unreviewed_commits` 列出此后改动过该 spec `scope` 内文件的 commit，按从新到旧排列，最多 30 条（还有更多时 `truncated` 会提示你）。这在任何分支上都有效，包括合并后的 `main`。`dead_globs` 是匹配不到任何已跟踪或未跟踪文件的 `scope` glob，`dead_pointers` 则是 spec 正文中以行内代码写出、但实际不存在的文件路径。每份 spec 会得到一个 `health`：`ok`、`stale`（有未审查的 commit）或 `broken`（有失效的引用）。`--spec` 会把检查范围限定为指定的 id。
 
 <details>
 <summary>输出示例</summary>

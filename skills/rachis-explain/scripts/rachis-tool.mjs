@@ -25,7 +25,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 export const SPEC_LINE_SOFT_LIMIT = 120;
 export const STAGES = ['1-requirements', '2-tech', '3-design', '4-tasks', '5-implement'];
 export const AUDIT_COMMIT_LIMIT = 30;

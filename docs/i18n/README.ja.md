@@ -1,4 +1,4 @@
-<!-- i18n-source: README.md @ b53241aa7289 -->
+<!-- i18n-source: README.md @ cb9b694403ff -->
 
 # Rachis
 
@@ -36,6 +36,8 @@ npx skills add nickhuangcyh/rachis --skill rachis-sync
 ```text
 > rachis start: 月次レポートページに CSV エクスポートを追加する
 ```
+
+インストール後は、新しい skill が読み込まれるよう AI CLI のセッションを再起動（またはリロード）してください。プロジェクトへのインストールでは `.agents/skills/rachis-*` と `skills-lock.json` が書き出されます。チームメイトが同じ skill を使えるよう、両方をコミットしてください。`npx` を実行できない、または agent のサンドボックスからそこに書き込めない場合は？このリポジトリの各 `skills/rachis-*` フォルダは自己完結しているので、必要なものを agent の skills ディレクトリにコピーするだけでも動作します。
 
 初期化ステップも設定もありません。`specs/` と `.ai/wip/` は、初めて必要になったときに作成されます。変更が Small か Large か迷ったら？自分で決める必要はありません。`rachis start` がレベルを提案するので、それを確定するか変更するだけです。
 
@@ -176,7 +178,7 @@ Living Spec は**意図的に紙のように薄く**作られています。`rac
 - **現在形のみ。** その場で書き直し、もう正しくない内容は削除します。履歴は git にあります。
 - **不変条件はテストされるべき。** 各不変条件には、それを守るテストを明記するのが理想です。
 - **ポインタは検証可能に。** ファイルへのポインタは、プロジェクトルートからの相対パスをインラインコードで書きます。`audit` は、もうどのファイルにも一致しないポインタや `scope` の glob を指摘します。
-- **`reviewed` は最後の確認を記録する。** skill は sync の判定のたびにこれを設定します。実際にコードを確認せずに手で更新しないでください。
+- **`reviewed` は最後の確認を記録する。** skill は sync の判定のたびにこれをローカル時刻（`YYYY-MM-DDTHH:MM`）で設定するので、同じ日の 2 回目のレビューも実際の編集として残ります。日付のみの値も引き続き使えます。実際にコードを確認せずに手で更新しないでください。
 
 ```markdown
 ---
@@ -233,7 +235,7 @@ Rachis は 4 つの具体的な課題に取り組みます。
 
 ## スクリプト：`rachis-tool.mjs`
 
-skill が代わりに呼び出してくれますが、直接実行することもできます。必要なのは Node 18+ と ESM だけで、依存関係はゼロです。出力は常に stdout への JSON で、エラーは stderr に出力され、終了コードは 0 以外になります。
+skill が代わりに呼び出してくれますが、直接実行することもできます。プロジェクトのルートにはコピーがないので、インストール済みの任意の skill フォルダ内にあるものを使ってください。必要なのは Node 18+ と ESM だけで、依存関係はゼロです。出力は常に stdout への JSON で、エラーは stderr に出力され、終了コードは 0 以外になります。
 
 ```bash
 # rachis-tool.mjs ships in every skill folder, e.g. .agents/skills/rachis-sync/scripts/rachis-tool.mjs
@@ -243,7 +245,8 @@ node rachis-tool.mjs audit  [--root <dir>] [--spec <id>[,<id>...]]       # spec 
 node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```
 
-**`diff`** はワーキングツリー、ステージ済み、未追跡の変更を合わせ、`--base` が指定された場合は `<ref>...HEAD` も加えます。コミットのない新規リポジトリ、リネーム（両方のパスを対象とする）、非 ASCII のファイル名、monorepo 内のパッケージを指す `--root` にも対応しています。常にメモリ上で新しく生成したインデックスに対して評価し、ディスク上のファイルが古ければ `index_stale` を報告します。`--task <id>` を指定すると、その WIP カードの `scope` glob に一致する変更だけがマッピングされ、それ以外は `out_of_task_files` に列挙されます。
+**`diff`** はワーキングツリー、ステージ済み、未追跡の変更を合わせ、`--base` が指定された場合は `<ref>...HEAD` も加えます。`--base auto` はデフォルトブランチ（`origin/HEAD`、次に `main`、次に `master`）を選び、見つからなければ警告します。コミットのない新規リポジトリ、リネーム（両方のパスを対象とする）、非 ASCII のファイル名、monorepo 内のパッケージを指す `--root` にも対応しています。常にメモリ上で新しく生成したインデックスに対して評価し、ディスク上のファイルが古ければ `index_stale` を報告します。`--task <id>` を指定すると、その WIP カードの `scope` glob に一致する変更だけがマッピングされ、それ以外は `out_of_task_files` に列挙されます。また `task_card_changed` で、カード自体が編集されたかどうか（コードの変更はまだないが要件が変わった場合）がわかります。
+サブコマンドが使わないオプション（例：`status --base`）や空の値（`--base=`）は、終了コード 2 で拒否されます。
 
 <details>
 <summary>出力例</summary>
@@ -268,7 +271,7 @@ node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list 
 
 </details>
 
-**`audit`** は各 spec の健全性をチェックします。spec のレビュー地点は、spec ファイルに最後に触れたコミットです（未コミットの編集は「いまレビュー中」とみなされます）。`unreviewed_commits` は、その後に spec の `scope` 内のファイルを変更したコミットを新しい順に最大 30 件まで列挙します（それ以上ある場合は `truncated` でわかります）。これはマージ後の `main` を含め、どのブランチでも機能します。`dead_globs` は追跡中・未追跡のどのファイルにも一致しない `scope` の glob、`dead_pointers` は spec 本文中のインラインコードのファイルパスのうち存在しないものです。各 spec には `health` として `ok`、`stale`（未レビューのコミットあり）、`broken`（無効な参照あり）のいずれかが付きます。`--spec` を指定すると、指定した id だけをチェックします。
+**`audit`** は各 spec の健全性をチェックします。spec のレビュー地点は、spec ファイルに最後に触れたコミットです（未コミットの編集は `anchor_state: "uncommitted"` として報告されますが、コミットされるまでレビュー地点は最後にコミットされたバージョンのままなので、未レビューのコミットが消えることはありません）。`unreviewed_commits` は、その後に spec の `scope` 内のファイルを変更したコミットを新しい順に最大 30 件まで列挙します（それ以上ある場合は `truncated` でわかります）。これはマージ後の `main` を含め、どのブランチでも機能します。`dead_globs` は追跡中・未追跡のどのファイルにも一致しない `scope` の glob、`dead_pointers` は spec 本文中のインラインコードのファイルパスのうち存在しないものです。各 spec には `health` として `ok`、`stale`（未レビューのコミットあり）、`broken`（無効な参照あり）のいずれかが付きます。`--spec` を指定すると、指定した id だけをチェックします。
 
 <details>
 <summary>出力例</summary>

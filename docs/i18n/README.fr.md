@@ -1,4 +1,4 @@
-<!-- i18n-source: README.md @ b53241aa7289 -->
+<!-- i18n-source: README.md @ cb9b694403ff -->
 
 # Rachis
 
@@ -36,6 +36,8 @@ Ensuite, dans votre CLI de code IA :
 ```text
 > rachis start: ajouter l'export CSV à la page du rapport mensuel
 ```
+
+Après l'installation, redémarrez (ou rechargez) la session de votre CLI IA pour qu'elle prenne en compte les nouveaux skills. Une installation au niveau du projet écrit `.agents/skills/rachis-*` et `skills-lock.json` : commitez les deux pour que vos coéquipiers disposent des mêmes skills. Impossible d'exécuter `npx`, ou le sandbox de votre agent ne peut pas écrire à cet endroit ? Chaque dossier `skills/rachis-*` de ce dépôt est autonome : copier ceux que vous voulez dans le répertoire de skills de votre agent fonctionne aussi.
 
 Pas d'étape d'initialisation ni de configuration. `specs/` et `.ai/wip/` apparaissent la première fois qu'on en a besoin. Vous ne savez pas si votre changement est Small ou Large ? Pas besoin de trancher : `rachis start` propose un niveau, que vous confirmez ou modifiez.
 
@@ -176,7 +178,7 @@ Une Living Spec est **volontairement fine comme du papier**. Les règles, appliq
 - **Présent uniquement.** Réécrivez sur place ; supprimez ce qui n'est plus vrai. L'historique vit dans git.
 - **Les invariants devraient être testés.** Idéalement, chaque invariant nomme le test qui le garantit.
 - **Les pointeurs sont vérifiables.** Écrivez les pointeurs de fichiers en code inline, relatifs à la racine du projet. `audit` signale les pointeurs et les globs `scope` qui ne correspondent plus à aucun fichier.
-- **`reviewed` enregistre la dernière vérification.** Les skills le mettent à jour à chaque verdict de sync. Ne le modifiez pas à la main sans avoir réellement vérifié le code.
+- **`reviewed` enregistre la dernière vérification.** Les skills y inscrivent l'heure locale (`YYYY-MM-DDTHH:MM`) à chaque verdict de sync, si bien qu'une seconde revue le même jour reste une vraie modification. Une valeur contenant seulement la date est toujours acceptée. Ne le modifiez pas à la main sans avoir réellement vérifié le code.
 
 ```markdown
 ---
@@ -233,7 +235,7 @@ Rachis s'attaque à quatre problèmes concrets :
 
 ## Le script : `rachis-tool.mjs`
 
-Les skills l'appellent pour vous, mais vous pouvez aussi l'exécuter directement. Il nécessite Node 18+, est en ESM et n'a aucune dépendance. La sortie est toujours du JSON sur stdout ; les erreurs vont sur stderr avec un code de sortie non nul.
+Les skills l'appellent pour vous, mais vous pouvez aussi l'exécuter directement : il n'y en a aucune copie à la racine de votre projet, utilisez donc celui qui se trouve dans n'importe quel dossier de skill installé. Il nécessite Node 18+, est en ESM et n'a aucune dépendance. La sortie est toujours du JSON sur stdout ; les erreurs vont sur stderr avec un code de sortie non nul.
 
 ```bash
 # rachis-tool.mjs ships in every skill folder, e.g. .agents/skills/rachis-sync/scripts/rachis-tool.mjs
@@ -243,7 +245,8 @@ node rachis-tool.mjs audit  [--root <dir>] [--spec <id>[,<id>...]]       # spec 
 node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```
 
-**`diff`** combine les changements de l'arbre de travail, indexés (staged) et non suivis, plus `<ref>...HEAD` lorsque `--base` est fourni. Il gère les dépôts neufs sans commit, les renommages (les deux chemins comptent), les noms de fichiers non ASCII, et un `--root` pointant vers un package au sein d'un monorepo. Il évalue toujours par rapport à un index en mémoire tout frais et signale `index_stale` si le fichier sur disque est obsolète. Avec `--task <id>`, seuls les changements correspondant aux globs `scope` de cette WIP card sont mappés ; les autres sont listés dans `out_of_task_files`.
+**`diff`** combine les changements de l'arbre de travail, indexés (staged) et non suivis, plus `<ref>...HEAD` lorsque `--base` est fourni. `--base auto` choisit la branche par défaut (`origin/HEAD`, puis `main`, puis `master`) et émet un avertissement s'il n'y en a aucune. Il gère les dépôts neufs sans commit, les renommages (les deux chemins comptent), les noms de fichiers non ASCII, et un `--root` pointant vers un package au sein d'un monorepo. Il évalue toujours par rapport à un index en mémoire tout frais et signale `index_stale` si le fichier sur disque est obsolète. Avec `--task <id>`, seuls les changements correspondant aux globs `scope` de cette WIP card sont mappés ; les autres sont listés dans `out_of_task_files`, et `task_card_changed` indique si la card elle-même a été modifiée (un changement d'exigences sans changement de code pour l'instant).
+Les options qu'une sous-commande n'utilise pas (par ex. `status --base`) et les valeurs vides (`--base=`) sont rejetées avec le code de sortie 2.
 
 <details>
 <summary>Exemple de sortie</summary>
@@ -268,7 +271,7 @@ node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list 
 
 </details>
 
-**`audit`** vérifie la santé de chaque spec. Le point de revue d'une spec est le dernier commit ayant touché le fichier de la spec (une modification non commitée compte comme « en cours de revue »). `unreviewed_commits` liste les commits ultérieurs ayant modifié un fichier du `scope` de la spec, du plus récent au plus ancien, avec un maximum de 30 (`truncated` indique s'il y en a davantage). Cela fonctionne sur n'importe quelle branche, y compris `main` après un merge. `dead_globs` désigne les globs `scope` qui ne correspondent à aucun fichier, suivi ou non, et `dead_pointers` les chemins de fichiers en code inline du corps de la spec qui n'existent pas. Chaque spec reçoit un `health` valant `ok`, `stale` (commits non revus) ou `broken` (références mortes). `--spec` limite la vérification aux ids indiqués.
+**`audit`** vérifie la santé de chaque spec. Le point de revue d'une spec est le dernier commit ayant touché le fichier de la spec (une modification non commitée est signalée par `anchor_state: "uncommitted"`, mais le point de revue reste sur la dernière version commitée jusqu'à ce qu'elle soit commitée, de sorte que les commits non revus ne disparaissent jamais). `unreviewed_commits` liste les commits ultérieurs ayant modifié un fichier du `scope` de la spec, du plus récent au plus ancien, avec un maximum de 30 (`truncated` indique s'il y en a davantage). Cela fonctionne sur n'importe quelle branche, y compris `main` après un merge. `dead_globs` désigne les globs `scope` qui ne correspondent à aucun fichier, suivi ou non, et `dead_pointers` les chemins de fichiers en code inline du corps de la spec qui n'existent pas. Chaque spec reçoit un `health` valant `ok`, `stale` (commits non revus) ou `broken` (références mortes). `--spec` limite la vérification aux ids indiqués.
 
 <details>
 <summary>Exemple de sortie</summary>

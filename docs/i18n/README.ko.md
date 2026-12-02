@@ -1,4 +1,4 @@
-<!-- i18n-source: README.md @ b53241aa7289 -->
+<!-- i18n-source: README.md @ cb9b694403ff -->
 
 # Rachis
 
@@ -36,6 +36,8 @@ npx skills add nickhuangcyh/rachis --skill rachis-sync
 ```text
 > rachis start: 월간 보고서 페이지에 CSV 내보내기 추가
 ```
+
+설치한 뒤에는 새 skill을 인식하도록 AI CLI 세션을 재시작(또는 다시 로드)하세요. 프로젝트 설치는 `.agents/skills/rachis-*`와 `skills-lock.json`을 기록합니다. 팀원이 같은 skill을 쓰도록 둘 다 커밋하세요. `npx`를 실행할 수 없거나 agent의 샌드박스가 그곳에 쓸 수 없나요? 이 저장소의 모든 `skills/rachis-*` 폴더는 자체 완결적이므로, 원하는 폴더를 agent의 skills 디렉터리에 복사해도 됩니다.
 
 초기화 단계도, 설정도 없습니다. `specs/`와 `.ai/wip/`는 처음 필요할 때 생성됩니다. 변경이 Small인지 Large인지 잘 모르겠나요? 직접 정할 필요는 없습니다. `rachis start`가 수준을 제안하면 확정하거나 바꾸기만 하면 됩니다.
 
@@ -176,7 +178,7 @@ Living Spec은 **의도적으로 종이처럼 얇게** 유지됩니다. `rachis-
 - **현재 시제만 사용.** 제자리에서 다시 쓰고, 더 이상 사실이 아닌 내용은 삭제합니다. 이력은 git에 남아 있습니다.
 - **불변 조건은 테스트되어야 한다.** 각 불변 조건에는 이를 지키는 테스트를 명시하는 것이 이상적입니다.
 - **포인터는 검증 가능해야 한다.** 파일 포인터는 프로젝트 루트 기준 상대 경로를 인라인 코드로 작성합니다. `audit`은 더 이상 어떤 파일과도 매칭되지 않는 포인터와 `scope` glob을 표시합니다.
-- **`reviewed`는 마지막 확인을 기록한다.** skill은 sync 판정 때마다 이 값을 설정합니다. 실제로 코드를 확인하지 않고 직접 올리지 마세요.
+- **`reviewed`는 마지막 확인을 기록한다.** skill은 sync 판정 때마다 이 값을 로컬 시간(`YYYY-MM-DDTHH:MM`)으로 설정하므로, 같은 날 두 번째 리뷰도 실제 편집으로 남습니다. 날짜만 있는 값도 여전히 허용됩니다. 실제로 코드를 확인하지 않고 직접 올리지 마세요.
 
 ```markdown
 ---
@@ -233,7 +235,7 @@ Rachis는 네 가지 구체적인 문제를 겨냥합니다.
 
 ## 스크립트: `rachis-tool.mjs`
 
-skill이 대신 호출해 주지만, 직접 실행할 수도 있습니다. Node 18+와 ESM만 있으면 되고 의존성은 없습니다. 출력은 항상 stdout의 JSON이며, 오류는 stderr로 출력되고 0이 아닌 종료 코드를 반환합니다.
+skill이 대신 호출해 주지만, 직접 실행할 수도 있습니다. 프로젝트 루트에는 사본이 없으므로 설치된 아무 skill 폴더 안의 것을 사용하세요. Node 18+와 ESM만 있으면 되고 의존성은 없습니다. 출력은 항상 stdout의 JSON이며, 오류는 stderr로 출력되고 0이 아닌 종료 코드를 반환합니다.
 
 ```bash
 # rachis-tool.mjs ships in every skill folder, e.g. .agents/skills/rachis-sync/scripts/rachis-tool.mjs
@@ -243,7 +245,8 @@ node rachis-tool.mjs audit  [--root <dir>] [--spec <id>[,<id>...]]       # spec 
 node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```
 
-**`diff`**는 워킹 트리, 스테이징된 변경, 추적되지 않은 변경을 합치고, `--base`가 주어지면 `<ref>...HEAD`도 포함합니다. 커밋이 없는 새 저장소, 이름 변경(두 경로 모두 집계), ASCII가 아닌 파일 이름, monorepo 안의 패키지를 가리키는 `--root`도 처리합니다. 항상 메모리에서 새로 만든 인덱스를 기준으로 평가하며, 디스크의 파일이 오래되었으면 `index_stale`을 보고합니다. `--task <id>`를 주면 해당 WIP 카드의 `scope` glob에 맞는 변경만 매핑되고, 나머지는 `out_of_task_files`에 나열됩니다.
+**`diff`**는 워킹 트리, 스테이징된 변경, 추적되지 않은 변경을 합치고, `--base`가 주어지면 `<ref>...HEAD`도 포함합니다. `--base auto`는 기본 브랜치(`origin/HEAD`, 그다음 `main`, 그다음 `master`)를 고르고, 없으면 경고합니다. 커밋이 없는 새 저장소, 이름 변경(두 경로 모두 집계), ASCII가 아닌 파일 이름, monorepo 안의 패키지를 가리키는 `--root`도 처리합니다. 항상 메모리에서 새로 만든 인덱스를 기준으로 평가하며, 디스크의 파일이 오래되었으면 `index_stale`을 보고합니다. `--task <id>`를 주면 해당 WIP 카드의 `scope` glob에 맞는 변경만 매핑되고, 나머지는 `out_of_task_files`에 나열되며, `task_card_changed`는 카드 자체가 편집되었는지(아직 코드 변경 없이 요구사항만 바뀐 경우) 알려 줍니다.
+서브커맨드가 쓰지 않는 옵션(예: `status --base`)과 빈 값(`--base=`)은 종료 코드 2로 거부됩니다.
 
 <details>
 <summary>출력 예시</summary>
@@ -268,7 +271,7 @@ node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list 
 
 </details>
 
-**`audit`**은 각 spec의 상태를 점검합니다. spec의 리뷰 지점은 spec 파일을 마지막으로 건드린 커밋입니다(커밋되지 않은 편집은 "지금 리뷰 중"으로 간주합니다). `unreviewed_commits`는 그 이후 spec의 `scope`에 속한 파일을 변경한 커밋을 최신순으로 최대 30개까지 나열합니다(더 있으면 `truncated`로 알 수 있습니다). 병합 후의 `main`을 포함해 어떤 브랜치에서든 동작합니다. `dead_globs`는 추적 중이거나 추적되지 않은 어떤 파일과도 매칭되지 않는 `scope` glob이고, `dead_pointers`는 spec 본문의 인라인 코드 파일 경로 중 존재하지 않는 것입니다. 각 spec에는 `ok`, `stale`(리뷰되지 않은 커밋 있음), `broken`(죽은 참조 있음) 중 하나의 `health`가 매겨집니다. `--spec`을 주면 지정한 id만 점검합니다.
+**`audit`**은 각 spec의 상태를 점검합니다. spec의 리뷰 지점은 spec 파일을 마지막으로 건드린 커밋입니다(커밋되지 않은 편집은 `anchor_state: "uncommitted"`로 보고되지만, 커밋될 때까지 리뷰 지점은 마지막으로 커밋된 버전에 머물므로 리뷰되지 않은 커밋이 사라지지 않습니다). `unreviewed_commits`는 그 이후 spec의 `scope`에 속한 파일을 변경한 커밋을 최신순으로 최대 30개까지 나열합니다(더 있으면 `truncated`로 알 수 있습니다). 병합 후의 `main`을 포함해 어떤 브랜치에서든 동작합니다. `dead_globs`는 추적 중이거나 추적되지 않은 어떤 파일과도 매칭되지 않는 `scope` glob이고, `dead_pointers`는 spec 본문의 인라인 코드 파일 경로 중 존재하지 않는 것입니다. 각 spec에는 `ok`, `stale`(리뷰되지 않은 커밋 있음), `broken`(죽은 참조 있음) 중 하나의 `health`가 매겨집니다. `--spec`을 주면 지정한 id만 점검합니다.
 
 <details>
 <summary>출력 예시</summary>
