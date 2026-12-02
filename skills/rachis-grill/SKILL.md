@@ -13,7 +13,20 @@ Goal: reach shared, testable clarity with the fewest questions possible, then st
 
 1. **Investigate before asking.** If a question can be answered by reading the codebase, `specs/index.json`, a Living Spec, or the docs, read them first. Never ask the user something you could look up yourself. Mention briefly what you checked ("`src/billing/` already retries 3 times, so...").
 2. **Ask at most 2–3 questions per round.** Pick the unknowns that would most change the design or the scope if answered differently. No questionnaires, no forms, no "nice to know" questions.
-3. **Make every question decidable.** For each one, state why it matters and offer concrete options with your recommended default, e.g. *"Partial failures: (a) roll back the whole batch, (b) keep successes and report failures — I'd pick (b) because the import is idempotent. Which one?"*
+3. **Make every question decidable.** For each one, state why it matters and list lettered options, one per line, in this fixed format:
+   - **A** is always your recommended option, marked `(recommended)`, with a one-line reason.
+   - **B** (and **C** if there is a third real alternative) are the other viable options. Don't pad: if only two options make sense, list A and B and skip C.
+   - **D** is always "Other (type your own answer)", even when C is skipped.
+
+   ```
+   **Q1. Partial failures in a batch import?** (changes what the acceptance tests check)
+   A. Keep successes and report failures (recommended): the import is idempotent, so re-running is safe
+   B. Roll back the whole batch
+   C. Retry failed rows up to 3 times, then report
+   D. Other (type your own answer)
+   ```
+
+   If your environment has a multiple-choice question tool (e.g. `AskUserQuestion` in Claude Code), use it instead of plain text, with the recommended option first and labeled `(Recommended)`. The tool adds its own free-text "Other" choice, so don't add one yourself.
 4. **Never decide for the user.** Your recommended default is an option you offer, not an answer you adopt. If an unknown would change what the user sees or does, or what an acceptance test checks, ask it, even when the request looks clear. "Clear enough to me" is not "confirmed by the user."
 5. **Call out contradictions directly.** When two goals conflict, name the trade-off and force a choice, e.g. *"You want sub-100 ms responses but also a synchronous call to the external ledger API (p95 ≈ 400 ms). One of them has to give: async confirmation, or a relaxed latency target?"*
 6. **Hunt for the dangerous unknowns first:** data ownership and consistency, failure and retry behavior, concurrency, permissions and security, migration and backward compatibility, scale limits, and what must *never* happen (invariants).

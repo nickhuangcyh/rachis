@@ -69,7 +69,7 @@ Example (Large): *"Triage: **Large** — this adds a new export pipeline across 
    - Remove the template's HTML comment. Keep the five section headings exactly (English, numbered). Section 1 is `(In Progress)`, the rest are `(Pending)`.
 3. **Run stage 1 using the grill protocol.** If the `rachis-grill` skill is installed you may follow it; otherwise apply this compact version:
    - Investigate the code and specs before asking; never ask what you can look up.
-   - Ask **at most 2–3** critical questions per round, each with options and your recommended default. The default is an option you offer, not an answer you adopt: anything that changes what the user sees or does, or what an acceptance test checks, must be asked.
+   - Ask **at most 2–3** critical questions per round, each with lettered options: A is your recommended option marked `(recommended)` with a one-line reason, B (and C only if there is a real third alternative; don't pad), and D "Other (type your own answer)". The recommendation is an option you offer, not an answer you adopt: anything that changes what the user sees or does, or what an acceptance test checks, must be asked.
    - Wait for the user's answers before writing section 1 as settled. Even when nothing seems open, run at least one round: summarize your understanding and the assumptions you would make, and ask the user to confirm or correct them. A level stated in the prompt skips only the triage question, not this round.
    - Call out contradictory goals and force a trade-off.
    - Prioritize data consistency, failure/retry, concurrency, security, migration, and what must never happen.
