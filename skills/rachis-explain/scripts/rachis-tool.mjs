@@ -5,9 +5,11 @@
 // Subcommands (all print JSON to stdout; errors go to stderr with a non-zero exit code):
 //   index  [--root <dir>]                  Rebuild specs/index.json (for agents) and specs/README.md
 //                                          (a map for humans) from Living Spec frontmatter.
-//   diff   [--root <dir>] [--base <ref>] [--task <id>]
+//   diff   [--root <dir>] [--base <ref>|auto] [--task <id>]
 //                                          Map changed files to Living Specs (drift detection),
 //                                          optionally limited to one task card's `scope` globs.
+//                                          `--base auto` uses the default branch (origin/HEAD,
+//                                          main, master).
 //   audit  [--root <dir>] [--spec <id>[,<id>...]]
 //                                          Spec health: commits that changed a spec's scope since
 //                                          the spec was last touched, plus dead scope globs and
@@ -467,7 +469,8 @@ export function renderSpecsReadme(specs) {
     '',
     "A map of this project's Living Specs. Each one is the thin, current truth for one capability:",
     'boundaries, invariants, external contracts and key decisions. Implementation detail lives in the code.',
-    'To see which specs may be out of date, run `rachis-tool.mjs audit` (or ask your agent to "audit specs").',
+    'To see which specs may be out of date, ask your agent to "audit specs" (or run `node <skill-dir>/scripts/rachis-tool.mjs audit`,',
+    'where `<skill-dir>` is any installed Rachis skill folder, e.g. `.agents/skills/rachis-sync`).',
   ];
   if (specs.length === 0) {
     lines.push('', '_No specs yet._');
@@ -598,15 +601,35 @@ function isSpecFile(f) {
   return f === SPECS_DIR || f.startsWith(`${SPECS_DIR}/`);
 }
 
+/**
+ * Resolve `--base auto` to the repository's default branch: origin/HEAD, else a local `main`, else
+ * `master`. Returns null when none exists (the diff then covers the working tree only).
+ */
+export function resolveAutoBase(root) {
+  const candidates = [];
+  const originHead = git(root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], { allowFail: true });
+  if (originHead && originHead.trim()) candidates.push(originHead.trim());
+  candidates.push('main', 'master');
+  for (const ref of candidates) {
+    if (git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { allowFail: true }) !== null) return ref;
+  }
+  return null;
+}
+
 export function runDiff({ root, base = null, task = null }) {
   let card = null;
   if (task) {
     card = findCard(root, task);
     if (!card) throw new RachisError(`unknown task: ${task} (no matching card in ${WIP_DIR}/)`, 2);
   }
+  const warnings = [];
+  if (base === 'auto') {
+    const hasCommits = requireWorkTree(root);
+    base = hasCommits ? resolveAutoBase(root) : null;
+    if (!base) warnings.push('--base auto: no default branch found (origin/HEAD, main, master); diff covers the working tree only');
+  }
   const { hasCommits, files } = collectChangedFiles(root, base);
   const changed = files.filter((f) => !isIgnoredForDiff(f));
-  const warnings = [];
 
   // Always evaluate against a fresh in-memory index so a stale index.json can't hide drift.
   const built = buildIndex(root);
@@ -651,6 +674,9 @@ export function runDiff({ root, base = null, task = null }) {
     changed_specs: changedSpecs,
     out_of_task_files: outOfTask,
   };
+  // The card itself is excluded from changed_files; report it so a requirements-only edit
+  // (acceptance criteria changed, code not yet) is visible instead of looking like "no changes".
+  if (card) out.task_card_changed = files.includes(card.path);
   if (warnings.length) out.warnings = warnings;
   return out;
 }
@@ -1003,7 +1029,7 @@ const USAGE = `rachis-tool ${VERSION}
 
 Usage:
   node rachis-tool.mjs index  [--root <dir>]
-  node rachis-tool.mjs diff   [--root <dir>] [--base <git-ref>] [--task <id>]
+  node rachis-tool.mjs diff   [--root <dir>] [--base <git-ref>|auto] [--task <id>]
   node rachis-tool.mjs audit  [--root <dir>] [--spec <id>[,<id>...]]
   node rachis-tool.mjs status [--root <dir>] [--all-refs]
 

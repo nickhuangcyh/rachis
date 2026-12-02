@@ -24,6 +24,9 @@ agent skill をサポートする AI コーディング CLI であれば、Claud
 # Install all six skills into your project (pick your agent when prompted)
 npx skills add nickhuangcyh/rachis
 
+# Non-interactive (CI, or an agent running the install): accept the defaults
+npx -y skills add nickhuangcyh/rachis -y
+
 # Or install a single skill — every skill is self-contained
 npx skills add nickhuangcyh/rachis --skill rachis-sync
 ```
@@ -233,8 +236,9 @@ Rachis は 4 つの具体的な課題に取り組みます。
 skill が代わりに呼び出してくれますが、直接実行することもできます。必要なのは Node 18+ と ESM だけで、依存関係はゼロです。出力は常に stdout への JSON で、エラーは stderr に出力され、終了コードは 0 以外になります。
 
 ```bash
+# rachis-tool.mjs ships in every skill folder, e.g. .agents/skills/rachis-sync/scripts/rachis-tool.mjs
 node rachis-tool.mjs index  [--root <dir>]                              # regenerate specs/index.json + specs/README.md
-node rachis-tool.mjs diff   [--root <dir>] [--base <ref>] [--task <id>]  # map changes → specs
+node rachis-tool.mjs diff   [--root <dir>] [--base <ref>|auto] [--task <id>]  # map changes → specs
 node rachis-tool.mjs audit  [--root <dir>] [--spec <id>[,<id>...]]       # spec health: unreviewed commits, dead refs
 node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```

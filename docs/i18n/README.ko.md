@@ -24,6 +24,9 @@ agent skill을 지원하는 AI 코딩 CLI라면 Claude Code, Codex, Gemini CLI, 
 # Install all six skills into your project (pick your agent when prompted)
 npx skills add nickhuangcyh/rachis
 
+# Non-interactive (CI, or an agent running the install): accept the defaults
+npx -y skills add nickhuangcyh/rachis -y
+
 # Or install a single skill — every skill is self-contained
 npx skills add nickhuangcyh/rachis --skill rachis-sync
 ```
@@ -233,8 +236,9 @@ Rachis는 네 가지 구체적인 문제를 겨냥합니다.
 skill이 대신 호출해 주지만, 직접 실행할 수도 있습니다. Node 18+와 ESM만 있으면 되고 의존성은 없습니다. 출력은 항상 stdout의 JSON이며, 오류는 stderr로 출력되고 0이 아닌 종료 코드를 반환합니다.
 
 ```bash
+# rachis-tool.mjs ships in every skill folder, e.g. .agents/skills/rachis-sync/scripts/rachis-tool.mjs
 node rachis-tool.mjs index  [--root <dir>]                              # regenerate specs/index.json + specs/README.md
-node rachis-tool.mjs diff   [--root <dir>] [--base <ref>] [--task <id>]  # map changes → specs
+node rachis-tool.mjs diff   [--root <dir>] [--base <ref>|auto] [--task <id>]  # map changes → specs
 node rachis-tool.mjs audit  [--root <dir>] [--spec <id>[,<id>...]]       # spec health: unreviewed commits, dead refs
 node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```

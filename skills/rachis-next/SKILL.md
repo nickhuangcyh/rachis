@@ -62,6 +62,8 @@ If `current_branch` is not yet in the card's `branches` list, append it when you
 - Summarize the stage's result in a few bullets and ask for confirmation **before** marking it `(Done)`. The checkpoint exists so the user can correct course cheaply: a wrong assumption caught at the end of 2-tech costs minutes, but caught during 5-implement it costs a rewrite.
 - On confirmation: update the section's status marker, the frontmatter `stage` (when advancing), and `updated_at` (today, `YYYY-MM-DD`).
 - By default advance **one stage per invocation**. Continue to the next stage only if the user asks.
+- **Lite planning**: when the user asks to plan it all at once ("plan the rest", "skip the checkpoints"), or the task turns out to be one module with an obvious design, offer to do `2-tech`, `3-design` and `4-tasks` in one pass and confirm them together. Each section is still written and marked `(Done)`, so the card reads the same as a staged one. Keep the separate checkpoint whenever a stage involves a contract, schema or invariant change.
+- **Downgrade**: if the user says the task is actually Small, follow `rachis-start` "Switching levels" (keep the code, delete the card, finish with the Small path's tests and spec check).
 - In `5-implement`, once all tasks are ticked, tell the user to run `rachis-finish` to sync the specs and close the card.
 
 ## Rules

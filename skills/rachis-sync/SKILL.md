@@ -38,8 +38,7 @@ Run `index`. It writes `specs/index.json` (for agents) and `specs/README.md` (a 
 Choose the comparison:
 - The user named a base → `diff --base <ref>`.
 - The user wants to check only one WIP task's changes → add `--task <id>`. It limits the result to the card's `scope` globs and lists everything else under `out_of_task_files`.
-- Otherwise run `diff` (working tree + staged + untracked). If `changed_files` is empty but the branch has commits of its own, or the user is preparing a PR, re-run with `--base <default-branch>`.
-- Find the default branch with `git symbolic-ref --short refs/remotes/origin/HEAD` (e.g. `origin/main`). Fall back to `main`, then `master`.
+- Otherwise run `diff` (working tree + staged + untracked). If `changed_files` is empty but the branch has commits of its own, or the user is preparing a PR, re-run with `--base auto` (the default branch: `origin/HEAD`, then `main`, then `master`).
 
 The result contains:
 - `drift_candidates`: code in a spec's `scope` changed, but the spec file didn't.
@@ -47,6 +46,8 @@ The result contains:
 - `uncovered_files`: changed code that no spec covers.
 - `changed_specs`: spec files edited in this change.
 - `index_stale`: true if `specs/index.json` was out of date (step 1 already fixed it).
+
+With `--task`, `task_card_changed: true` means the WIP card itself was edited. If that is the only change (requirements moved, code not yet), say so instead of "No spec impact": the specs listed in the card's `related_specs` may need the new requirement once the code follows, and `rachis-next` should reopen the affected stage.
 
 If everything is empty, say "No spec impact" and stop. If the user wanted a general health check instead, switch to **Audit mode** below.
 
