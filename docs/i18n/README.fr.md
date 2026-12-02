@@ -24,6 +24,9 @@ Prérequis : **Node.js 18+** et **git**. Rien d'autre ; le script n'a aucune dé
 # Install all six skills into your project (pick your agent when prompted)
 npx skills add nickhuangcyh/rachis
 
+# Non-interactive (CI, or an agent running the install): accept the defaults
+npx -y skills add nickhuangcyh/rachis -y
+
 # Or install a single skill — every skill is self-contained
 npx skills add nickhuangcyh/rachis --skill rachis-sync
 ```
@@ -233,8 +236,9 @@ Rachis s'attaque à quatre problèmes concrets :
 Les skills l'appellent pour vous, mais vous pouvez aussi l'exécuter directement. Il nécessite Node 18+, est en ESM et n'a aucune dépendance. La sortie est toujours du JSON sur stdout ; les erreurs vont sur stderr avec un code de sortie non nul.
 
 ```bash
+# rachis-tool.mjs ships in every skill folder, e.g. .agents/skills/rachis-sync/scripts/rachis-tool.mjs
 node rachis-tool.mjs index  [--root <dir>]                              # regenerate specs/index.json + specs/README.md
-node rachis-tool.mjs diff   [--root <dir>] [--base <ref>] [--task <id>]  # map changes → specs
+node rachis-tool.mjs diff   [--root <dir>] [--base <ref>|auto] [--task <id>]  # map changes → specs
 node rachis-tool.mjs audit  [--root <dir>] [--spec <id>[,<id>...]]       # spec health: unreviewed commits, dead refs
 node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```

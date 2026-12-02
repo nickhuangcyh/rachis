@@ -24,6 +24,9 @@ Rachis 是一套小巧的 **agent skills**（标准 `SKILL.md` 格式，可通�
 # Install all six skills into your project (pick your agent when prompted)
 npx skills add nickhuangcyh/rachis
 
+# Non-interactive (CI, or an agent running the install): accept the defaults
+npx -y skills add nickhuangcyh/rachis -y
+
 # Or install a single skill — every skill is self-contained
 npx skills add nickhuangcyh/rachis --skill rachis-sync
 ```
@@ -233,8 +236,9 @@ Rachis 瞄准四个具体痛点：
 Skill 会替你调用它，但你也可以直接运行。它需要 Node 18+、ESM，且零依赖。输出始终是 stdout 上的 JSON；错误输出到 stderr，并以非零退出码结束。
 
 ```bash
+# rachis-tool.mjs ships in every skill folder, e.g. .agents/skills/rachis-sync/scripts/rachis-tool.mjs
 node rachis-tool.mjs index  [--root <dir>]                              # regenerate specs/index.json + specs/README.md
-node rachis-tool.mjs diff   [--root <dir>] [--base <ref>] [--task <id>]  # map changes → specs
+node rachis-tool.mjs diff   [--root <dir>] [--base <ref>|auto] [--task <id>]  # map changes → specs
 node rachis-tool.mjs audit  [--root <dir>] [--spec <id>[,<id>...]]       # spec health: unreviewed commits, dead refs
 node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```

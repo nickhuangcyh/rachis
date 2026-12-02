@@ -314,7 +314,8 @@ describe('index', () => {
         '',
         "A map of this project's Living Specs. Each one is the thin, current truth for one capability:",
         'boundaries, invariants, external contracts and key decisions. Implementation detail lives in the code.',
-        'To see which specs may be out of date, run `rachis-tool.mjs audit` (or ask your agent to "audit specs").',
+        'To see which specs may be out of date, ask your agent to "audit specs" (or run `node <skill-dir>/scripts/rachis-tool.mjs audit`,',
+        'where `<skill-dir>` is any installed Rachis skill folder, e.g. `.agents/skills/rachis-sync`).',
         '',
         '## Domains',
         '',
@@ -534,6 +535,35 @@ describe('diff', () => {
     assert.equal(plain.task, null);
     assert.deepEqual(plain.out_of_task_files, []);
     assert.deepEqual(plain.drift_candidates.map((d) => d.id), ['auth', 'checkout']);
+    assert.equal('task_card_changed' in plain, false);
+  });
+
+  test('--task reports a requirements-only edit to the card', () => {
+    const root = seededRepo();
+    write(root, '.ai/wip/fix-login.md', card('fix-login', 'scope: ["src/auth/**"]\n'));
+    commitAll(root, 'card');
+    assert.equal(runDiff({ root, task: 'fix-login' }).task_card_changed, false);
+
+    write(root, '.ai/wip/fix-login.md', `${card('fix-login', 'scope: ["src/auth/**"]\n')}\n- new acceptance criterion\n`);
+    const out = runDiff({ root, task: 'fix-login' });
+    assert.equal(out.task_card_changed, true);
+    assert.deepEqual([out.changed_files, out.drift_candidates], [[], []]);
+  });
+
+  test('--base auto resolves the default branch, or warns when there is none', () => {
+    const root = seededRepo();
+    git(root, 'checkout', '-q', '-b', 'feature');
+    write(root, 'src/auth/login.ts', 'committed on feature\n');
+    commitAll(root, 'feature work');
+    const out = runDiff({ root, base: 'auto' });
+    assert.equal(out.base, 'main');
+    assert.deepEqual(out.drift_candidates.map((d) => d.id), ['auth']);
+
+    git(root, 'branch', '-q', '-m', 'main', 'trunk');
+    const none = runDiff({ root, base: 'auto' });
+    assert.equal(none.base, null);
+    assert.deepEqual(none.changed_files, []);
+    assert.match(none.warnings[0], /--base auto: no default branch found/);
   });
 
   test('--task with an empty scope covers everything and warns; unknown task throws', () => {

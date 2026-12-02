@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `rachis-tool diff --base auto` resolves the default branch (`origin/HEAD`, then `main`, then `master`); `rachis-finish` and `rachis-sync` use it instead of resolving the branch themselves.
+- `diff --task` reports `task_card_changed`, so a requirements-only edit to the WIP card no longer looks like "no changes". `rachis-sync` and `rachis-finish` call it out.
+- `rachis-start` documents switching levels (Small ↔ Large, including dropping a card when a Large task turns out Small) and, on a cold start, offers once to draft a first spec for a core module. It now ships `references/living-spec-template.md`.
+- `rachis-next` offers lite planning: stages 2–4 in one pass with one confirmation when the design is obvious.
+
+### Changed
+
+- README: non-interactive install command, restart the AI CLI after installing, commit `.agents/` and `skills-lock.json`, manual copy as a fallback, and where `rachis-tool.mjs` lives. The generated `specs/README.md` points to the real script path.
+
 ### Fixed
 
 - `audit` no longer hides unreviewed commits while a spec has uncommitted edits. The review point stays at the last committed version (`anchor_state: "uncommitted"`) until the edit is committed.

@@ -55,6 +55,12 @@ Example (Large): *"Triage: **Large** — this adds a new export pipeline across 
    - Something did change → propose the minimal spec edit plus the `reviewed` bump and apply it after confirmation.
    - Bump only when everything since the spec's last review was checked. If the spec has more unreviewed commits than you can check now, leave `reviewed` alone and suggest `audit specs` later.
    Run `index` if a spec's content changed. Remind the user to commit spec edits together with the code. No WIP card is created.
+5. **Cold start**: if the project has no Living Specs yet (`specs_exist` is `false`) or the change landed in `uncovered_files` inside a core business module, offer **once**, in one line, to draft a first spec for that module from `references/living-spec-template.md` (*"No spec covers `src/auth/` yet — want a ~40-line spec for it?"*). Skip the offer for glue code, config, and tests. On yes, capture only what is true now and set `reviewed` to the current local time.
+
+### Switching levels
+- **Small → Large** (scope grew mid-way): stop, say why in one line, keep the work done so far, and continue with 4b. Seed the card's sections 1–2 with what you already know instead of asking again.
+- **Large → Small before the card exists**: just continue with 4a.
+- **Large → Small after the card exists** (the user says "small", or the planning turned out trivial): keep any code already written. If the card holds a durable decision worth keeping, note it for the spec sync in 4a step 4. Then delete `.ai/wip/<id>.md` (and an empty `.ai/wip/`), say so in one line, and finish with 4a steps 2–4. A Small change never leaves a card behind, so `status` won't keep listing it.
 
 ### 4b. Large path
 1. **Choose a task id**: a short kebab-case slug describing the outcome (`add-export-csv`, `fix-oauth-retry`, ≤ 40 chars). The id is taken if it appears in `tasks` or `ids_elsewhere` from step 1 (a teammate may have the same card on another branch, and the two would collide on merge); then append `-2`, `-3`, ... `ids_elsewhere` only sees fetched refs, so it's worth a `git fetch` first in a shared repo.

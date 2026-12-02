@@ -22,6 +22,9 @@ Requirements: **Node.js 18+** and **git**. Nothing else; the script has zero npm
 # Install all six skills into your project (pick your agent when prompted)
 npx skills add nickhuangcyh/rachis
 
+# Non-interactive (CI, or an agent running the install): accept the defaults
+npx -y skills add nickhuangcyh/rachis -y
+
 # Or install a single skill — every skill is self-contained
 npx skills add nickhuangcyh/rachis --skill rachis-sync
 ```
@@ -31,6 +34,8 @@ Then, in your AI coding CLI:
 ```text
 > rachis start: add CSV export to the monthly report page
 ```
+
+After installing, restart (or reload) your AI CLI session so it picks up the new skills. A project install writes `.agents/skills/rachis-*` and `skills-lock.json`: commit both so teammates get the same skills. Can't run `npx`, or your agent's sandbox can't write there? Every `skills/rachis-*` folder in this repo is self-contained, so copying the ones you want into your agent's skills directory works too.
 
 There's no init step and no config. `specs/` and `.ai/wip/` appear the first time they're needed. Not sure whether your change is Small or Large? You don't have to decide: `rachis start` proposes a level and you confirm or override it.
 
@@ -228,16 +233,18 @@ Rachis targets four concrete pains:
 
 ## The script: `rachis-tool.mjs`
 
-The skills call it for you, but you can run it directly too. It needs Node 18+, ESM and zero dependencies. Output is always JSON on stdout; errors go to stderr with a non-zero exit code.
+The skills call it for you, but you can run it directly too: there is no copy at your project root, so use the one inside any installed skill folder. It needs Node 18+, ESM and zero dependencies. Output is always JSON on stdout; errors go to stderr with a non-zero exit code.
 
 ```bash
+# rachis-tool.mjs ships in every skill folder, e.g. .agents/skills/rachis-sync/scripts/rachis-tool.mjs
 node rachis-tool.mjs index  [--root <dir>]                              # regenerate specs/index.json + specs/README.md
-node rachis-tool.mjs diff   [--root <dir>] [--base <ref>] [--task <id>]  # map changes → specs
+node rachis-tool.mjs diff   [--root <dir>] [--base <ref>|auto] [--task <id>]  # map changes → specs
 node rachis-tool.mjs audit  [--root <dir>] [--spec <id>[,<id>...]]       # spec health: unreviewed commits, dead refs
 node rachis-tool.mjs status [--root <dir>] [--all-refs]                  # list WIP cards
 ```
 
-**`diff`** combines the working tree, staged and untracked changes, plus `<ref>...HEAD` when `--base` is given. It handles fresh repos with no commits, renames (both paths count), non-ASCII file names, and `--root` pointing to a package inside a monorepo. It always evaluates against a fresh in-memory index and reports `index_stale` if the file on disk is outdated. With `--task <id>`, only changes matching that WIP card's `scope` globs are mapped; the rest are listed in `out_of_task_files`.
+**`diff`** combines the working tree, staged and untracked changes, plus `<ref>...HEAD` when `--base` is given. `--base auto` picks the default branch (`origin/HEAD`, then `main`, then `master`) and warns if there is none. It handles fresh repos with no commits, renames (both paths count), non-ASCII file names, and `--root` pointing to a package inside a monorepo. It always evaluates against a fresh in-memory index and reports `index_stale` if the file on disk is outdated. With `--task <id>`, only changes matching that WIP card's `scope` globs are mapped; the rest are listed in `out_of_task_files`, and `task_card_changed` tells you whether the card itself was edited (a requirements change with no code change yet).
+Options a subcommand doesn't use (e.g. `status --base`) and empty values (`--base=`) are rejected with exit code 2.
 
 <details>
 <summary>Example output</summary>

@@ -19,6 +19,7 @@ export const DIST_MAP = {
   ],
   'templates/wip-template.md': ['skills/rachis-start/references/wip-template.md'],
   'templates/living-spec-template.md': [
+    'skills/rachis-start/references/living-spec-template.md',
     'skills/rachis-sync/references/living-spec-template.md',
     'skills/rachis-finish/references/living-spec-template.md',
   ],
